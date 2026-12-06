@@ -31,7 +31,7 @@ test("edit writes new files, edits by anchor, and refuses protected paths", asyn
 
   const shown = await runTool(call("read", { path: "app.txt" }), ctx);
   const two = shown.split("\n")[1].split("|")[0];
-  assert.match(await runTool(call("edit", { path: "app.txt", start: two, text: "TWO" }), ctx), /^edited app.txt, lines 2-2 now read/);
+  assert.match(await runTool(call("edit", { path: "app.txt", start: two, text: "TWO" }), ctx), /^edited app.txt, lines 2-2 now read:[\s\S]*\nreplaced:\n-two$/);
   assert.equal(readFileSync(join(ctx.cwd, "app.txt"), "utf8"), "one\nTWO\nthree\n");
   // The same anchor is now stale.
   assert.match(await runTool(call("edit", { path: "app.txt", start: two, text: "x" }), ctx), /^error: line 2 changed since you read it/);

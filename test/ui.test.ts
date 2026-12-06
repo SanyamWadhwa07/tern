@@ -21,11 +21,12 @@ test("the tern flaps and flies across the sea, one cell a tick", () => {
 test("results are summarised: exit code and last lines, the changed lines, errors in one line", () => {
   assert.deepEqual(resultLines("bash", "exit 0\nok\n3 passed", plain), ["  └ exit 0 · 2 lines", "    ok", "    3 passed"]);
   assert.deepEqual(resultLines("bash", "exit 1\nFAIL x\n", plain).slice(0, 2), ["  └ exit 1 · 1 lines", "    FAIL x"]);
-  assert.deepEqual(resultLines("edit", "edited a.js, lines 2-2 now read:\n1:ed|function add(a, b) {\n2:fc|  return a + b;\n3:a8|}", plain), [
-    "  └ edited a.js, lines 2-2",
-    "      function add(a, b) {",
-    "    +   return a + b;",
-    "      }",
+  assert.deepEqual(resultLines("edit", "edited a.js, lines 2-2 now read:\n1:ed|function add(a, b) {\n2:fc|  return a + b;\n3:a8|}\nreplaced:\n-  return a - b;", plain), [
+    "  └ edited a.js (+1 −1)",
+    "     1   function add(a, b) {",
+    "       -   return a - b;",
+    "     2 +   return a + b;",
+    "     3   }",
   ]);
   assert.deepEqual(resultLines("read", "1:ab|x\n2:cd|y", plain), ["  └ 2 lines"]);
   assert.deepEqual(resultLines("edit", "error: tests/x is protected and read-only.", plain), ["  └ tests/x is protected and read-only."]);

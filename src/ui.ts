@@ -8,12 +8,16 @@ import { homedir } from "node:os";
 import { isAbsolute, join, relative } from "node:path";
 import type { RunEvent, RunResult } from "./agent.ts";
 
-const rgb = (r: number, g: number, b: number) => (s: string) => `\x1b[38;2;${r};${g};${b}m${s}\x1b[39m`;
+// 24-bit colour where the terminal says it has it (or is Windows Terminal), else the nearest of the
+// 256 standard colours, which every modern terminal supports.
+const truecolor = /truecolor|24bit/i.test(process.env.COLORTERM ?? "") || Boolean(process.env.WT_SESSION) || process.env.TERM_PROGRAM === "vscode";
+const rgb = (r: number, g: number, b: number, c256: number) => (s: string) =>
+  truecolor ? `\x1b[38;2;${r};${g};${b}m${s}\x1b[39m` : `\x1b[38;5;${c256}m${s}\x1b[39m`;
 const PAINT = {
-  sea: rgb(94, 201, 160), // mint sea-green: marks, success
-  deep: rgb(46, 138, 104), // deep green: frames, the sea
-  amber: rgb(240, 180, 60), // the lighthouse: prompts, the tern, warnings
-  coral: rgb(255, 107, 91), // errors
+  sea: rgb(94, 201, 160, 79), // mint sea-green: marks, success
+  deep: rgb(46, 138, 104, 29), // deep green: frames, the sea
+  amber: rgb(240, 180, 60, 214), // the lighthouse: prompts, the tern, warnings
+  coral: rgb(255, 107, 91, 203), // errors
   dim: (s: string) => `\x1b[2m${s}\x1b[22m`,
   bold: (s: string) => `\x1b[1m${s}\x1b[22m`,
 };
@@ -52,6 +56,7 @@ export class Ui {
   private streaming = false;
   private cast?: { file: string; t0: number };
   tokens = 0;
+  hint = ""; // e.g. "esc to interrupt", shown on the status line
 
   constructor(out: NodeJS.WriteStream = process.stderr, opts: { color?: boolean; record?: string } = {}) {
     this.out = out;
@@ -76,7 +81,7 @@ export class Ui {
   private drawStatus() {
     if (!this.tty || !this.label || this.streaming) return;
     const secs = ((performance.now() - this.started) / 1000).toFixed(1);
-    const k = this.tokens ? ` · ${(this.tokens / 1000).toFixed(1)}k tokens` : "";
+    const k = (this.tokens ? ` · ${(this.tokens / 1000).toFixed(1)}k tokens` : "") + (this.hint ? ` · ${this.hint}` : "");
     this.raw(`\r\x1b[2K${this.c.amber(flight(this.tick))} ${this.c.dim(`${this.label} ${secs}s${k}`)}`);
     this.statusShown = true;
   }
@@ -237,15 +242,25 @@ export function resultLines(name: string, result: string, c: typeof PAINT): stri
   if (name === "edit") {
     // Only the lines the edit wrote get a "+"; the two lines of context around them stay plain.
     const range = /lines (\d+)-(\d+)/.exec(lines[0]);
-    const [from, to] = range ? [+range[1], +range[2]] : [0, Infinity];
-    const shown = lines.slice(1).filter((l) => /^\d+:[0-9a-f]{2}\|/.test(l)).slice(0, 8);
-    const body = shown.map((l) => {
+    const [from, to] = range ? [+range[1], +range[2]] : [0, -1];
+    const cut = lines.indexOf("replaced:");
+    const shown = lines.slice(1, cut < 0 ? undefined : cut).filter((l) => /^\d+:[0-9a-f]{2}\|/.test(l)).slice(0, 10);
+    const removed = cut < 0 ? [] : lines.slice(cut + 1).filter((l) => l.startsWith("-")).map((l) => l.slice(1));
+    const added = Math.max(0, to - from + 1);
+    const width = Math.max(40, (process.stderr.columns || 110) - 14);
+    const code = (s: string) => {
+      const t = s.replace(/\t/g, "  ").trimEnd();
+      return t.length > width ? `${t.slice(0, width - 1)}…` : t; // keep indentation: it is code
+    };
+    const num = (n: number | string) => c.dim(String(n).padStart(4));
+    const body: string[] = [];
+    for (const l of shown) {
       const n = parseInt(l, 10);
-      const code = l.replace(/^\d+:[0-9a-f]{2}\|/, "").replace(/\t/g, "  ").trimEnd();
-      const text = code.length > 100 ? `${code.slice(0, 99)}…` : code; // keep indentation: it is code
-      return c.deep("    ") + (n >= from && n <= to ? c.sea(`+ ${text}`) : c.dim(`  ${text}`));
-    });
-    return [pipe + c.sea(oneLine(lines[0].replace(/ now read:$/, ""), 100)), ...body];
+      if (n === from) for (const r of removed) body.push(`  ${num("")} ${c.coral(`- ${code(r)}`)}`); // old lines, where the new ones start
+      body.push(`  ${num(n)} ${n >= from && n <= to ? c.sea(`+ ${code(l.replace(/^\d+:[0-9a-f]{2}\|/, ""))}`) : c.dim(`  ${code(l.replace(/^\d+:[0-9a-f]{2}\|/, ""))}`)}`);
+    }
+    const file = /^edited (.+?), /.exec(lines[0])?.[1] ?? "";
+    return [pipe + c.sea(`edited ${file}`) + c.dim(` (+${added} −${removed.length})`), ...body];
   }
   if (name === "read") return [pipe + c.dim(`${lines.filter((l) => /^\d+:[0-9a-f]{2}\|/.test(l)).length || lines.length} lines`)];
   return [pipe + c.dim(oneLine(result, 100))];

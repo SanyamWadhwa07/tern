@@ -249,6 +249,10 @@ ui.banner({ version: VERSION, model, provider: where, memory: memoryOn, cwd });
 ui.line(ui.c.dim("  Describe a task. /help for commands, Ctrl+C stops a run, /exit leaves."));
 const rl = createInterface({ input: process.stdin, output: process.stderr, terminal: true });
 rl.on("SIGINT", () => (active ? active.abort(new Error("interrupted")) : rl.close())); // readline takes Ctrl+C itself
+process.stdin.on("keypress", (_s: string, key?: { name?: string }) => {
+  if (key?.name === "escape" && active) active.abort(new Error("interrupted"));
+});
+ui.hint = "esc to interrupt";
 let history: Message[] = [];
 for (;;) {
   ui.line();
