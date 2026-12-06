@@ -1,33 +1,49 @@
-// Command line: npm run tern -- --model <id> [options] "task"
-// Writes the run's trajectory, claims and result under --log-dir, prints progress to stderr, and
-// exits 0 only when a done claim was accepted.
+// Command line. `tern "task"` runs one task; `tern` alone opens an interactive session.
+//   tern key [provider]      save an API key (typed hidden) or list which keys are set
+//   tern models              list the models the provider serves
+//   tern use <provider> [m]  set the default provider and model
+// Every run writes trajectory.jsonl, messages.json, claims.jsonl and result.json under --log-dir.
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
+import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
-import { run, type RunEvent } from "./agent.ts";
-import { Llm, OPENROUTER } from "./llm.ts";
+import { run, type RunResult } from "./agent.ts";
+import { Llm, type Message } from "./llm.ts";
+import { defaultSapwood, recallSapwood } from "./memory.ts";
+import { configPath, findProvider, isLocal, keyFor, listModels, loadConfig, mask, PROVIDERS, saveConfig } from "./providers.ts";
 import { runLog } from "./runlog.ts";
+import { Ui } from "./ui.ts";
 
-const USAGE = `Usage: npm run tern -- --model <id> [options] "task"
+const VERSION = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version as string;
 
-  --model <id>       model id at the endpoint, e.g. an OpenRouter slug (or TERN_MODEL)
-  --base-url <url>   OpenAI-compatible endpoint (default ${OPENROUTER}, or TERN_BASE_URL)
+const USAGE = `Usage: tern [options] ["task"]      (from the repo: npm run tern -- ...)
+
+With a task, Tern works on it and exits. Without one, it opens an interactive session.
+
+  --provider <id>    ${PROVIDERS.map((p) => p.id).join(", ")} (default: your saved choice, else local)
+  --model <id>       model at that provider (or TERN_MODEL); local servers report their own
+  --base-url <url>   any other OpenAI-compatible endpoint
+  --memory <m>       sapwood: long-term memory shared with your other agents; off (default)
   --check <cmd>      command that must exit 0 before done is accepted (repeatable)
   --protect <path>   file or directory the agent may not change (repeatable)
   --max-turns <n>    default 50
-  --time-limit <s>   seconds for the whole run: notes at 75% and 90%, stop at 100%
-  --token-limit <n>  prompt + completion tokens for the whole run, same notes and stop
-  --context-limit <n> estimated tokens; past 70% the oldest tool outputs are trimmed,
-                     and the agent's notes file (notes.md in the log dir) is shown again
+  --time-limit <s>   seconds: notes at 75% and 90%, stop at 100%
+  --token-limit <n>  tokens for the whole run, same notes and stop
+  --context-limit <n> past 70%, old tool outputs are trimmed and the agent's notes shown again
   --no-self-check    with no --check, accept done even if nothing ran since the last edit
   --task-file <path> read the task from a file
   --cwd <dir>        working directory (default: current)
-  --log-dir <dir>    where to write trajectory.jsonl, messages.json, claims.jsonl
-                     and result.json (default ~/.tern/runs/<time>)
+  --log-dir <dir>    where run logs go (default ~/.tern/runs/<time>)
+  --record <file>    also save the session as an asciicast, for demos
 
-The API key comes from TERN_API_KEY or OPENROUTER_API_KEY. A local server needs none.`;
+  tern key [provider]       save an API key, typed hidden (or list which are set)
+  tern models               list the models your provider serves
+  tern use <provider> [m]   make a provider and model the default
+
+Keys come from TERN_API_KEY, the provider's own variable (OPENROUTER_API_KEY, GROQ_API_KEY,
+GEMINI_API_KEY, NVIDIA_API_KEY), or ${configPath()}. Local servers need none.`;
 
 function fail(message: string): never {
   process.stderr.write(`${message}\n`);
@@ -37,8 +53,10 @@ function fail(message: string): never {
 const { values: v, positionals } = parseArgs({
   allowPositionals: true,
   options: {
+    provider: { type: "string" },
     model: { type: "string" },
     "base-url": { type: "string" },
+    memory: { type: "string" },
     check: { type: "string", multiple: true },
     protect: { type: "string", multiple: true },
     "max-turns": { type: "string" },
@@ -49,25 +67,102 @@ const { values: v, positionals } = parseArgs({
     "task-file": { type: "string" },
     cwd: { type: "string" },
     "log-dir": { type: "string" },
+    record: { type: "string" },
     help: { type: "boolean", short: "h" },
+    version: { type: "boolean" },
   },
 });
 if (v.help) {
   process.stdout.write(`${USAGE}\n`);
   process.exit(0);
 }
+if (v.version) {
+  process.stdout.write(`tern ${VERSION}\n`);
+  process.exit(0);
+}
 
-const task = v["task-file"] ? readFileSync(v["task-file"], "utf8") : positionals.join(" ");
-const model = v.model ?? process.env.TERN_MODEL;
-const baseUrl = v["base-url"] ?? process.env.TERN_BASE_URL ?? OPENROUTER;
-const apiKey = process.env.TERN_API_KEY ?? process.env.OPENROUTER_API_KEY;
-const local = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])[:/]/.test(baseUrl);
-if (!task.trim()) fail(`No task given.\n\n${USAGE}`);
-if (!model) fail(`No model given: pass --model or set TERN_MODEL.\n\n${USAGE}`);
-if (!apiKey && !local) fail(`No API key: set TERN_API_KEY or OPENROUTER_API_KEY for ${baseUrl}.`);
+const config = loadConfig();
 
-const logDir = resolve(v["log-dir"] ?? join(homedir(), ".tern", "runs", new Date().toISOString().replace(/[:.]/g, "-")));
-const cwd = resolve(v.cwd ?? ".");
+// ------------------------------------------------------------------ key, use, models
+
+async function readHidden(prompt: string): Promise<string> {
+  const input = process.stdin;
+  if (!input.isTTY) return readFileSync(0, "utf8").trim(); // piped: `echo $KEY | tern key groq`
+  process.stderr.write(prompt);
+  input.setRawMode(true);
+  input.resume();
+  let key = "";
+  return new Promise((done) => {
+    const onData = (b: Buffer) => {
+      for (const ch of b.toString("utf8")) {
+        if (ch === "\r" || ch === "\n") {
+          input.setRawMode(false);
+          input.pause();
+          input.off("data", onData);
+          process.stderr.write("\n");
+          return done(key.trim());
+        }
+        if (ch === "\u0003") process.exit(130);
+        if (ch === "\u007f" || ch === "\b") {
+          if (key) (key = key.slice(0, -1)), process.stderr.write("\b \b");
+        } else (key += ch), process.stderr.write("*");
+      }
+    };
+    input.on("data", onData);
+  });
+}
+
+if (positionals[0] === "key") {
+  const id = positionals[1];
+  if (!id) {
+    for (const p of PROVIDERS) {
+      const k = keyFor(p, config);
+      process.stdout.write(`${p.id.padEnd(11)} ${p.keyEnv.length ? (k ? mask(k) : "not set") : "no key needed"}${p.keysAt && !k ? `   get one: ${p.keysAt}` : ""}\n`);
+    }
+    process.exit(0);
+  }
+  const p = findProvider(id) ?? fail(`Unknown provider "${id}". One of: ${PROVIDERS.map((x) => x.id).join(", ")}.`);
+  if (!p.keyEnv.length) fail(`${p.name} needs no key.`);
+  const key = await readHidden(`${p.name} API key${p.keysAt ? ` (from ${p.keysAt})` : ""}: `);
+  if (!key) fail("No key entered; nothing saved.");
+  saveConfig({ ...config, keys: { ...config.keys, [p.id]: key } });
+  process.stdout.write(`Saved ${mask(key)} for ${p.name} in ${configPath()}.\n`);
+  process.exit(0);
+}
+
+if (positionals[0] === "use") {
+  const p = findProvider(positionals[1] ?? "") ?? fail(`Usage: tern use <provider> [model]. Providers: ${PROVIDERS.map((x) => x.id).join(", ")}.`);
+  saveConfig({ ...config, provider: p.id, model: positionals[2] ?? (p.id === config.provider ? config.model : undefined) });
+  process.stdout.write(`Default: ${p.name}${positionals[2] ? `, ${positionals[2]}` : ""}.\n`);
+  process.exit(0);
+}
+
+// ------------------------------------------------------------------ where the model is
+
+const provider = findProvider(v.provider ?? (v["base-url"] ? "" : config.provider ?? "local"));
+if (v.provider && !provider) fail(`Unknown provider "${v.provider}". One of: ${PROVIDERS.map((x) => x.id).join(", ")}.`);
+const baseUrl = v["base-url"] ?? process.env.TERN_BASE_URL ?? provider!.baseUrl;
+const apiKey = provider ? keyFor(provider, config) : process.env.TERN_API_KEY;
+const where = provider?.name ?? baseUrl;
+
+if (positionals[0] === "models") {
+  try {
+    for (const m of await listModels(baseUrl, apiKey)) process.stdout.write(`${m}\n`);
+  } catch (e) {
+    fail(`Could not list models at ${where}: ${(e as Error).message}`);
+  }
+  process.exit(0);
+}
+
+const fromFile = v["task-file"] ? readFileSync(v["task-file"], "utf8") : positionals.join(" ");
+const interactive = !fromFile.trim() && process.stdin.isTTY && process.stderr.isTTY;
+if (!fromFile.trim() && !interactive) fail(`No task given.\n\n${USAGE}`);
+if (!apiKey && !isLocal(baseUrl)) fail(`No API key for ${where}: set ${provider?.keyEnv[0] ?? "TERN_API_KEY"} or run \`tern key ${provider?.id ?? "<provider>"}\`.`);
+
+let model = v.model ?? process.env.TERN_MODEL ?? (provider && provider.id === config.provider ? config.model : undefined);
+if (!model && isLocal(baseUrl)) model = (await listModels(baseUrl).catch(() => []))[0];
+if (!model) fail(`No model given: pass --model or set TERN_MODEL${isLocal(baseUrl) ? `, or start the local server at ${baseUrl}` : ""}.\n\n${USAGE}`);
+
 const positive = (flag: string, value?: string) => {
   if (value === undefined) return undefined;
   const n = Number(value);
@@ -78,56 +173,103 @@ const maxTurns = positive("--max-turns", v["max-turns"]);
 const timeLimitMs = v["time-limit"] !== undefined ? positive("--time-limit", v["time-limit"])! * 1000 : undefined;
 const tokenLimit = positive("--token-limit", v["token-limit"]);
 const contextLimit = positive("--context-limit", v["context-limit"]);
-const notesFile = join(logDir, "notes.md");
-const ternVersion = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
-const log = runLog(logDir, {
-  runId: randomUUID(),
-  ternVersion,
-  model,
-  baseUrl,
-  cwd,
-  checks: v.check ?? [],
-  protect: v.protect ?? [],
-  maxTurns,
-  timeLimitMs,
-  tokenLimit,
-  contextLimit,
-  startedAt: new Date().toISOString(),
+if (v.memory && !["sapwood", "off"].includes(v.memory)) fail(`--memory is sapwood or off, got "${v.memory}".`);
+let memoryOn = v.memory === "sapwood";
+const cwd = resolve(v.cwd ?? ".");
+const ui = new Ui(process.stderr, { record: v.record });
+const llm = new Llm({ baseUrl, model, apiKey });
+if (memoryOn) process.env.SAPWOOD_HARNESS = "tern"; // notes the agent saves through bash are attributed to tern
+
+// ------------------------------------------------------------------ one task
+
+let active: AbortController | undefined;
+process.on("SIGINT", () => {
+  if (active) active.abort(new Error("interrupted"));
+  else process.exit(130);
 });
 
-const say = (e: RunEvent) => {
-  log.event(e);
-  if (e.type === "reply") {
-    const calls = e.calls.map((c) => `${c.name} ${JSON.stringify(c.args).slice(0, 100)}`).join("; ");
-    process.stderr.write(`[${e.turn}] ${calls || e.raw.text.slice(0, 120).replace(/\s+/g, " ") || "(empty reply)"}${e.repairs.length ? `  (repaired: ${e.repairs.join(", ")})` : ""}\n`);
-  } else if (e.type === "claim") {
-    process.stderr.write(`    done ${e.claim.accepted ? "accepted" : "rejected"}${e.claim.verified ? "" : " (no checks)"}\n`);
-  } else if (e.type === "guard") {
-    for (const n of e.notes) process.stderr.write(`    ${n.split(".")[0]}\n`);
-    if (e.stop) process.stderr.write(`    stopped: ${e.stop}\n`);
+async function runTask(task: string, history: Message[]): Promise<RunResult> {
+  const logDir = resolve(v["log-dir"] ?? join(homedir(), ".tern", "runs", new Date().toISOString().replace(/[:.]/g, "-")));
+  const runId = randomUUID();
+  const log = runLog(logDir, {
+    runId,
+    ternVersion: VERSION,
+    model: model!,
+    baseUrl,
+    cwd,
+    checks: v.check ?? [],
+    protect: v.protect ?? [],
+    maxTurns,
+    timeLimitMs,
+    tokenLimit,
+    contextLimit,
+    startedAt: new Date().toISOString(),
+  });
+  active = new AbortController();
+  const t0 = performance.now();
+  ui.busy("thinking");
+  const result = await run({
+    llm,
+    task,
+    cwd,
+    history,
+    checks: v.check ?? [],
+    protect: v.protect ?? [],
+    maxTurns,
+    timeLimitMs,
+    tokenLimit,
+    contextLimit,
+    notesFile: join(logDir, "notes.md"),
+    selfCheck: !v["no-self-check"],
+    recall: memoryOn ? () => recallSapwood(defaultSapwood(), task, cwd, runId) : undefined,
+    claimsFile: join(logDir, "claims.jsonl"),
+    onText: (d) => ui.text(d),
+    onEvent: (e) => {
+      log.event(e);
+      ui.event(e);
+      if (e.type === "reply" || e.type === "tool" || e.type === "claim") ui.busy("thinking");
+      if (e.type === "end") ui.idle();
+    },
+    signal: active.signal,
+  });
+  active = undefined;
+  log.finish(result);
+  ui.summary(result, performance.now() - t0, logDir);
+  return result;
+}
+
+if (!interactive) {
+  const r = await runTask(fromFile, []);
+  process.exit(r.status === "done" ? 0 : 1);
+}
+
+// ------------------------------------------------------------------ interactive session
+
+ui.banner({ version: VERSION, model, provider: where, memory: memoryOn, cwd });
+ui.line(ui.c.dim("  Describe a task. /help for commands, Ctrl+C stops a run, /exit leaves."));
+const rl = createInterface({ input: process.stdin, output: process.stderr, terminal: true });
+rl.on("SIGINT", () => (active ? active.abort(new Error("interrupted")) : rl.close())); // readline takes Ctrl+C itself
+let history: Message[] = [];
+for (;;) {
+  ui.line();
+  let input: string;
+  try {
+    input = (await rl.question(ui.c.amber("❯ "))).trim();
+  } catch {
+    break; // Ctrl+D or Ctrl+C at the prompt
   }
-};
-
-const ac = new AbortController();
-process.on("SIGINT", () => ac.abort(new Error("interrupted")));
-const result = await run({
-  llm: new Llm({ baseUrl, model, apiKey }),
-  task,
-  cwd,
-  checks: v.check ?? [],
-  protect: v.protect ?? [],
-  maxTurns,
-  timeLimitMs,
-  tokenLimit,
-  contextLimit,
-  notesFile,
-  selfCheck: !v["no-self-check"],
-  claimsFile: join(logDir, "claims.jsonl"),
-  onEvent: say,
-  signal: ac.signal,
-});
-log.finish(result);
-const cost = result.usage.cost !== undefined ? `, $${result.usage.cost.toFixed(4)}` : "";
-process.stderr.write(`${result.status} after ${result.turns} turns, ${result.usage.prompt} + ${result.usage.completion} tokens${cost}. Log: ${logDir}\n`);
-if (result.error) process.stderr.write(`error: ${result.error}\n`);
-process.exit(result.status === "done" ? 0 : 1);
+  if (!input) continue;
+  if (input.startsWith("/")) {
+    const [cmd, arg] = input.slice(1).split(/\s+/, 2);
+    if (cmd === "exit" || cmd === "quit") break;
+    else if (cmd === "clear") (history = []), ui.line(ui.c.dim("  Conversation cleared."));
+    else if (cmd === "memory") (memoryOn = arg !== "off"), ui.line(ui.c.dim(`  Memory ${memoryOn ? "on (Sapwood)" : "off"}.`));
+    else if (cmd === "model" && arg) (model = arg), (llm.config.model = arg), ui.line(ui.c.dim(`  Model: ${arg}.`));
+    else ui.line(ui.c.dim("  /model <id>   /memory on|off   /clear   /exit"));
+    continue;
+  }
+  const r = await runTask(input, history);
+  history = r.messages.slice(1);
+}
+rl.close();
+process.exit(0);

@@ -38,7 +38,7 @@ export function runLog(dir: string, meta: RunMeta) {
     appendFileSync(join(dir, "trajectory.jsonl"), JSON.stringify({ format: FORMAT, runId: meta.runId, at: new Date().toISOString(), ...record }) + "\n");
   return {
     event(e: RunEvent) {
-      if (e.type === "end") return; // finish() writes the full end record
+      if (e.type === "end" || e.type === "call") return; // finish() writes the end record; a call is in the reply record
       write(e.type === "start" ? { ...e, meta } : e);
     },
     finish(r: RunResult) {

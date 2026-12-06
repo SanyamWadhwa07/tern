@@ -52,7 +52,7 @@ export class Llm {
     this.config = config;
   }
 
-  async chat(messages: Message[], tools: object[], signal?: AbortSignal): Promise<Reply> {
+  async chat(messages: Message[], tools: object[], signal?: AbortSignal, onText?: (delta: string) => void): Promise<Reply> {
     const c = this.config;
     const body = JSON.stringify({
       model: c.model,
@@ -105,7 +105,7 @@ export class Llm {
           }
           throw new Error(`model request failed: HTTP ${res.status} ${detail}`);
         }
-        return await readStream(res, touch);
+        return await readStream(res, touch, onText);
       } finally {
         clearTimeout(idle);
         signal?.removeEventListener("abort", onAbort);
@@ -114,7 +114,7 @@ export class Llm {
   }
 }
 
-async function readStream(res: Response, touch: () => void): Promise<Reply> {
+async function readStream(res: Response, touch: () => void, onText?: (delta: string) => void): Promise<Reply> {
   let text = "";
   let finish: string | undefined;
   const usage: Usage = { prompt: 0, completion: 0 };
@@ -132,7 +132,10 @@ async function readStream(res: Response, touch: () => void): Promise<Reply> {
     if (!choice) continue;
     if (choice.finish_reason) finish = choice.finish_reason;
     const d = choice.delta ?? {};
-    if (typeof d.content === "string") text += d.content;
+    if (typeof d.content === "string" && d.content) {
+      text += d.content;
+      onText?.(d.content);
+    }
     for (const tc of d.tool_calls ?? []) {
       const key = tc.index ?? (tc.id || parts.size); // an empty id is no key: each whole call gets its own entry
       const p = parts.get(key) ?? { id: "", name: "", arguments: "" };
