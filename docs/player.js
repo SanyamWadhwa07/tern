@@ -53,12 +53,19 @@
       events.forEach(function (e) { feed(e[2]); });
       return paint();
     }
-    var i = 0, prev = 0;
+    // While the model thinks, the recording holds many status-line frames. Show about 1.5 s of
+    // each wait (the tern still flies), then skip ahead to the next real output.
+    var i = 0, prev = 0, waited = 0;
     (function step() {
       if (i >= events.length) { timer = setTimeout(play, 6000); return; }
       var e = events[i++];
       var wait = Math.min(e[0] - prev, 1.2) * 1000;
       prev = e[0];
+      var status = e[2].indexOf("\r\u001b[2K") === 0 && e[2].indexOf("\n") < 0;
+      if (status) {
+        waited += wait;
+        if (waited > 1500) { feed(e[2]); return step(); }
+      } else waited = 0;
       timer = setTimeout(function () { feed(e[2]); paint(); step(); }, wait);
     })();
   }

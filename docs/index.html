@@ -115,10 +115,10 @@
         <h2>A tern flies while it works.</h2>
         <p class="intro">Replies stream in, each tool call gets one line and a short result, and the status line shows a small tern crossing the sea with the time and tokens so far. It paints text only, so a transparent terminal stays transparent.</p>
         <figure class="term" style="margin-top:32px">
-          <div class="chrome"><i></i><i></i><i></i><span>tern: fix add() in math.cjs</span><button id="again" type="button">Replay</button></div>
-          <pre id="screen" data-cast="demo/offline.cast" aria-label="A recorded Tern session fixing a bug"></pre>
+          <div class="chrome"><i></i><i></i><i></i><span>tern on Qwen3.5-9B: fix add() in math.cjs</span><button id="again" type="button">Replay</button></div>
+          <pre id="screen" data-cast="demo/qwen3.5-9b-toy.cast" aria-label="A recorded Tern session in which Qwen3.5-9B fixes a bug"></pre>
         </figure>
-        <p class="note">Recorded with <code>tern --record</code>. In this replay the model is the scripted one from Tern's test suite; a recording with a real model replaces it once the benchmark has run.</p>
+        <p class="note">A real run, recorded with <code>tern --record</code>: Qwen3.5-9B (Q4_K_M) through llama.cpp on a laptop GPU with 4 GB. It took 9 turns, 179 s and 13,923 tokens; pauses are shortened to 1.2 s here, and the user name in the <code>ls</code> output is replaced.</p>
       </div>
     </div>
   </section>
