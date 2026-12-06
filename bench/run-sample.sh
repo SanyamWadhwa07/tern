@@ -25,7 +25,7 @@ while read -r task; do
   echo "[$n/20] $task  (time limit ${TERN_TIME_LIMIT}s)"
   harbor run -d terminal-bench@2.0 -i "$task" \
     --agent bench.tern_agent:TernAgent -m local/qwen3.5-9b \
-    -o "$JOBS" -n 1 >"$JOBS/$task.log" 2>&1
-  echo "    exit $?  $(grep -hoE 'reward[^,}]*' "$JOBS"/*/"$task"__*/result.json 2>/dev/null | tail -1)"
+    -o "$JOBS" -n 1 >"$JOBS/$task.log" 2>&1 </dev/null   # Harbor reads stdin; without this it eats the task list
+  echo "    exit $?  $(grep -hoE '"reward": [0-9.]+' "$JOBS"/*/"$task"__*/result.json 2>/dev/null | tail -1)"
   docker image prune -f >/dev/null 2>&1   # dangling layers only; never the user's own images
 done < bench/tb2-sample-20.txt
