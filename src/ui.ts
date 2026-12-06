@@ -4,6 +4,8 @@
 // Plain text when output is not a terminal or NO_COLOR is set. --record saves the session as an
 // asciicast (v2) file, which the website and the README demo replay.
 import { appendFileSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { isAbsolute, join, relative } from "node:path";
 import type { RunEvent, RunResult } from "./agent.ts";
 
 const rgb = (r: number, g: number, b: number) => (s: string) => `\x1b[38;2;${r};${g};${b}m${s}\x1b[39m`;
@@ -200,8 +202,16 @@ export class Ui {
     this.line(c.deep("  ╭─") + ` ${head} ${c.dim(`in ${r.turns} turns · ${(ms / 1000).toFixed(0)}s · ${(r.usage.prompt + r.usage.completion).toLocaleString("en")} tokens${cost}`)}`);
     if (r.repairs) this.line(c.deep("  │ ") + c.dim(`${r.repairs} tool-call fixes`));
     if (r.error) this.line(c.deep("  │ ") + c.coral(oneLine(r.error, 110)));
-    this.line(c.deep("  ╰─ ") + c.dim(`log: ${logDir}`));
+    this.line(c.deep("  ╰─ ") + c.dim(`log: ${shortPath(logDir)}`));
   }
+}
+
+/** A path as a person would type it: relative to the current folder, else to home as "~". */
+export function shortPath(p: string, cwd = process.cwd(), home = homedir()): string {
+  const rel = relative(cwd, p);
+  if (rel && !rel.startsWith("..") && !isAbsolute(rel)) return rel;
+  const fromHome = relative(home, p);
+  return fromHome && !fromHome.startsWith("..") && !isAbsolute(fromHome) ? join("~", fromHome) : p;
 }
 
 function summarize(name: string, args: unknown): string {

@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tern</title>
+<meta name="description" content="A terminal coding agent for small open models. It repairs broken tool calls, refuses a fake done, keeps tests read-only, and remembers with Sapwood.">
+<meta property="og:title" content="Tern: make small models finish the job">
+<meta property="og:description" content="A terminal coding agent for small open models. Repairs broken tool calls, refuses a fake done, keeps tests read-only.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#0a0d0c" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f2f4f1" media="(prefers-color-scheme: light)">
+<link rel="icon" href="assets/logo.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap">
+<script>try { var t = localStorage.getItem("tern:theme"); if (t) document.documentElement.setAttribute("data-theme", t); } catch (e) {}</script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="nav">
+  <div class="wrap">
+    <a class="brand" href="#top"><img src="assets/logo.svg" alt="">Tern</a>
+    <nav class="links" aria-label="Sections">
+      <a href="#how">How it works</a>
+      <a href="#terminal">The terminal</a>
+      <a href="#memory">Memory</a>
+      <a href="#models">Models</a>
+      <a href="#results">Results</a>
+      <a href="#install">Install</a>
+    </nav>
+    <div class="end">
+      <button class="icon-btn" id="theme" type="button" aria-label="Switch light or dark">◐</button>
+      <a class="gh" href="https://github.com/SanyamWadhwa07/tern">GitHub</a>
+    </div>
+  </div>
+</header>
+
+<main id="top">
+  <div class="wrap hero">
+    <div>
+      <span class="tag"><img src="assets/logo.svg" alt="">A coding agent for small open models</span>
+      <h1>Make small models finish the job.</h1>
+      <p class="lede">Small open models know what to do and fumble how to say it: a broken tool call, an early "done", a test edited to pass. Tern catches each one in code, so the model you can run on a laptop gets its work through.</p>
+      <div class="install glass"><code id="cmd">git clone https://github.com/SanyamWadhwa07/tern &amp;&amp; cd tern &amp;&amp; npm install</code><button class="copy" type="button" data-copy="cmd">Copy</button></div>
+      <div class="ctas">
+        <a class="btn primary" href="#install">Get started</a>
+        <a class="btn ghost" href="#terminal">See a session</a>
+      </div>
+      <p class="fine">Node 22.16 or newer. No build step and no runtime dependencies.</p>
+    </div>
+
+    <div class="catch glass" id="catch">
+      <div class="top"><span class="q">What does the model get wrong?</span><span class="src">Outputs from Tern's own tests</span></div>
+      <div class="seg" role="group" aria-label="Failure">
+        <button type="button" data-k="call" aria-pressed="true">A broken tool call</button>
+        <button type="button" data-k="done" aria-pressed="false">An early "done"</button>
+        <button type="button" data-k="test" aria-pressed="false">Editing the test</button>
+        <button type="button" data-k="stale" aria-pressed="false">A stale edit</button>
+      </div>
+      <div class="pane"><div class="lab">The model sends</div><pre id="sent"></pre></div>
+      <div class="pair">
+        <div class="pane plain"><div class="lab">A plain harness</div><div class="verdict" id="plain"></div></div>
+        <div class="pane tern"><div class="lab">Tern</div><pre id="tern"></pre></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="strip"><div class="wrap"><b>Runs on</b> llama.cpp <span>LM Studio</span> <span>vLLM</span> <span>Ollama</span> <span>Groq</span> <span>Google AI Studio</span> <span>NVIDIA</span> <span>OpenRouter</span></div></div>
+
+  <section id="why">
+    <div class="wrap sec">
+      <div class="label">Why a harness</div>
+      <div>
+        <h2>Same model, different harness, different score.</h2>
+        <p class="intro">On Terminal-Bench 2.0 the same Claude model scores 18.4 points apart in two harnesses. The software around a model matters as much as an upgrade, and small models feel it most.</p>
+        <div class="tw glass">
+          <table>
+            <thead><tr><th>Model</th><th>Harness</th><th>Score</th></tr></thead>
+            <tbody>
+              <tr><td>Claude Opus 4.6</td><td>Meta-Harness</td><td class="n">76.4% ± 2.4</td></tr>
+              <tr><td>Claude Opus 4.6</td><td>Claude Code</td><td class="n">58.0% ± 2.9</td></tr>
+              <tr><td>Qwen3.5-9B</td><td>little-coder</td><td class="n">9.2% ± 2.4</td></tr>
+              <tr class="us"><td>Qwen3.5-9B</td><td>Tern</td><td class="n">not measured yet</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="note">From the <a href="https://www.tbench.ai/leaderboard/terminal-bench/2.0">Terminal-Bench 2.0 leaderboard</a>, checked 26 Nov 2026. Sources in <a href="https://github.com/SanyamWadhwa07/tern/blob/main/docs/BASELINES.md">BASELINES.md</a>.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="how">
+    <div class="wrap sec">
+      <div class="label">How it works</div>
+      <div>
+        <h2>Six fixes, one for each way small models fail.</h2>
+        <div class="rows">
+          <div class="row"><span class="fail">Long prompts crowd a small context.</span><div><h3>A short prompt</h3><p>System prompt and four tool schemas: 696 tokens, held there by a test.</p></div></div>
+          <div class="row"><span class="fail">Tool calls arrive in the wrong shape.</span><div><h3>Repaired in code</h3><p>Fenced JSON, trailing commas, XML calls in the text, <code>cmd</code> for <code>command</code>. Fixed without asking again; every fix is logged.</p></div></div>
+          <div class="row"><span class="fail">Edits need old code retyped exactly.</span><div><h3>Line anchors</h3><p>Lines read as <code>12:a3|text</code>. Edits name the anchor, and an edit on a stale view is refused with the current lines.</p></div></div>
+          <div class="row"><span class="fail">"Done" when it is not.</span><div><h3>A gate on done</h3><p>Done runs the checks first. When the tests are hidden, done is sent back once if nothing ran since the last edit.</p></div></div>
+          <div class="row"><span class="fail">Editing the tests until they pass.</span><div><h3>Read-only tests</h3><p>Edit refuses protected files, and a shell command that changes them is undone straight after.</p></div></div>
+          <div class="row"><span class="fail">Running out of time, or going in circles.</span><div><h3>A budget the model can see</h3><p>Notes at 75% and 90% of a time or token limit, a clean stop at 100%, and a stop when one call keeps giving one result.</p></div></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="terminal">
+    <div class="wrap sec">
+      <div class="label">The terminal</div>
+      <div>
+        <h2>A tern flies while it works.</h2>
+        <p class="intro">Replies stream in, each tool call gets one line and a short result, and the status line shows a small tern crossing the sea with the time and tokens so far. It paints text only, so a transparent terminal stays transparent.</p>
+        <figure class="term" style="margin-top:32px">
+          <div class="chrome"><i></i><i></i><i></i><span>tern: fix add() in math.cjs</span><button id="again" type="button">Replay</button></div>
+          <pre id="screen" data-cast="demo/offline.cast" aria-label="A recorded Tern session fixing a bug"></pre>
+        </figure>
+        <p class="note">Recorded with <code>tern --record</code>. In this replay the model is the scripted one from Tern's test suite; a recording with a real model replaces it once the benchmark has run.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="memory">
+    <div class="wrap sec">
+      <div class="label">Memory</div>
+      <div>
+        <h2>It remembers, with Sapwood.</h2>
+        <p class="intro">With <code>--memory sapwood</code>, Tern joins the memory Claude Code, Codex and Antigravity already share through <a href="https://github.com/SanyamWadhwa07/sapwood">Sapwood</a>. It receives the index and the notes that match the task, and saves what it learns. In one check on a real vault it added about 790 tokens in 0.6 s. Without Sapwood, Tern carries on as before.</p>
+        <div class="code"><button class="copy" type="button">Copy</button><pre>tern --memory sapwood "add retries to the upload client"</pre></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="models">
+    <div class="wrap sec">
+      <div class="label">Models and keys</div>
+      <div>
+        <h2>Bring any model. Free ones first.</h2>
+        <p class="intro">Every provider speaks the same API. A key is typed hidden and saved to a file only you can read; an environment variable always wins.</p>
+        <div class="providers">
+          <div class="glass"><span class="k">no key</span><h3>On your machine</h3><p>llama.cpp, LM Studio, vLLM or Ollama. Tern asks the server which model it runs.</p></div>
+          <div class="glass"><span class="k">free tier</span><h3>Groq, Google, NVIDIA</h3><p><code>tern key groq</code>, then <code>tern use groq &lt;model&gt;</code>.</p></div>
+          <div class="glass"><span class="k">any endpoint</span><h3>OpenRouter and the rest</h3><p>Cost per call is read from the stream and summed for each run.</p></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="results">
+    <div class="wrap sec">
+      <div class="label">Results</div>
+      <div>
+        <h2>Measured against little-coder, task by task.</h2>
+        <p class="intro">Same model and file, Qwen3.5-9B Q4_K_M, compared with little-coder's published trials. Every Tern cell stays empty until it is measured.</p>
+        <div class="tw glass">
+          <table>
+            <thead><tr><th>Measure</th><th>little-coder</th><th>Tern</th></tr></thead>
+            <tbody>
+              <tr><td>Terminal-Bench 2.0 score</td><td class="n">9.2% ± 2.4 (41 of 445)</td><td class="n">not measured yet</td></tr>
+              <tr><td>Tasks solved at least once</td><td class="n">23 of 89</td><td class="n">not measured yet</td></tr>
+              <tr><td>False "done" rate</td><td class="n">not reported</td><td class="n">not measured yet</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="note">little-coder's trials: <a href="https://huggingface.co/datasets/harborframework/terminal-bench-2-leaderboard/tree/main/submissions/terminal-bench/2.0/little-coder__qwen3.5-9b">leaderboard data</a>.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="install">
+    <div class="wrap sec">
+      <div class="label">Install</div>
+      <div>
+        <h2>Running in a minute.</h2>
+        <div class="steps">
+          <div class="step"><span>1</span><div><p>Get Tern.</p><div class="code"><button class="copy" type="button">Copy</button><pre>git clone https://github.com/SanyamWadhwa07/tern
+cd tern &amp;&amp; npm install</pre></div></div></div>
+          <div class="step"><span>2</span><div><p>Point it at a model: start a local server, or save a free key.</p><div class="code"><button class="copy" type="button">Copy</button><pre><span class="c"># a local server needs nothing. For Groq:</span>
+npm run tern -- key groq
+npm run tern -- use groq qwen/qwen3.8-27b</pre></div></div></div>
+          <div class="step"><span>3</span><div><p>Open a session, or give one task with a check that must pass.</p><div class="code"><button class="copy" type="button">Copy</button><pre>npm run tern
+npm run tern -- --check "npm test" --protect test/ "fix the date parser"</pre></div></div></div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>MIT licensed. Every run writes a training-ready log.</span>
+    <span><a href="https://github.com/SanyamWadhwa07/tern">GitHub</a><a href="https://github.com/SanyamWadhwa07/tern/blob/main/docs/BASELINES.md">Baselines</a><a href="https://github.com/SanyamWadhwa07/sapwood">Sapwood</a></span>
+  </div>
+</footer>
+
+<script src="player.js"></script>
+<script src="catch.js"></script>
+</body>
+</html>

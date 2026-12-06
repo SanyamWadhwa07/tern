@@ -47,8 +47,8 @@ const cast = resolve("docs/demo/offline.cast");
 mkdirSync(resolve("docs/demo"), { recursive: true });
 const child = spawn(
   process.execPath,
-  ["--experimental-strip-types", "--disable-warning=ExperimentalWarning", resolve("src/cli.ts"), "--base-url", url, "--cwd", work, "--check", "node tests/check.cjs", "--protect", "tests", "--log-dir", join(work, ".log"), "--record", cast, "Fix add() in math.cjs so the check passes."],
-  { stdio: ["ignore", "inherit", "inherit"], env: { ...process.env, TERN_FORCE_TTY: "1", TERN_CONFIG: join(work, "config.json") } },
+  ["--experimental-strip-types", "--disable-warning=ExperimentalWarning", resolve("src/cli.ts"), "--base-url", url, "--cwd", work, "--check", "node tests/check.cjs", "--protect", "tests", "--log-dir", join(work, ".tern-log"), "--record", cast, "Fix add() in math.cjs so the check passes."],
+  { cwd: work, stdio: ["ignore", "inherit", "inherit"], env: { ...process.env, TERN_FORCE_TTY: "1", TERN_CONFIG: join(work, "config.json") } },
 );
 child.on("close", (code) => {
   server.close();
