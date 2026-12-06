@@ -1,57 +1,29 @@
-# Benchmark plan (not run yet)
+# Benchmarks
 
-Nothing in this folder has been run. Terminal-Bench needs Docker and is too heavy for the
-development laptop, and model calls through OpenRouter cost money. Every paid run starts with a
-written cost estimate and an explicit go-ahead.
+## Terminal-Bench 2.0 on a laptop: stopped, not a fair comparison
 
-## What will be compared
+On 6 December 2026 Tern ran with Qwen3.5-9B (Q4_K_M, llama.cpp, RTX 2050 with 4 GB) through
+[Harbor](https://github.com/harbor-framework/harbor) 0.28.0.
 
-Terminal-Bench 2.0, 89 tasks × 5 trials, same model for every harness, via
-[Harbor](https://github.com/harbor-framework/harbor):
+- **Pilot:** `kv-store-grpc`, one trial, solved in 18 turns. little-coder solved it in 3 of 5.
+- **Sample:** the first 7 of a fixed random 20 tasks ([tb2-sample-20.txt](tb2-sample-20.txt)), one trial
+  each. **0 of 7 solved. All 7 ran out of time**, so the run was stopped.
 
-| Harness | How it runs | Result |
-|---|---|---|
-| Tern | `bench/tern_agent.py`, installed in the container | not measured yet |
-| Terminus 2 | Harbor built-in | not measured yet |
-| little-coder | its own [Harbor adapter](https://github.com/itayinbarr/little-coder/tree/main/benchmarks/harbor_adapter) | 24.6% ± 3.2 on its own run (llama.cpp, Q4_K_M), see [BASELINES.md](../docs/BASELINES.md) |
-| OpenCode | Harbor built-in | not measured yet |
+The cause is speed. The model wrote 3 to 5 tokens a second here, so a 15-minute task allows roughly
+3,000 tokens of output. Six of the 7 had short replies throughout; one lost its time to a 3,356-token
+reply. little-coder finished 445 trials in 26 hours on a faster GPU.
 
-little-coder's number came from a local Q4_K_M model. A run through OpenRouter serves a different
-build of the same model, so the fair comparison reruns little-coder on the same endpoint.
+The sample was also too small to settle anything. little-coder solved 5 of 100 trials on those 20 tasks,
+so one trial each could only have shown a very large difference.
 
-## Reported for every harness
+Across these 8 trials and one local run (145 replies, 153 tool calls) the model needed **0 tool-call
+repairs**: llama.cpp's own parser delivered every call intact. Repair is still untested on a setup that
+needs it.
 
-- resolution rate with a 95% interval, and the raw count (solved / 445)
-- **cost per solved task**: total cost / tasks solved
-- **false-done rate**: trials where the agent claimed done but the hidden tests failed / all trials
-  with a done claim. Tern logs every claim in `claims.jsonl`; for other harnesses, a final message
-  saying the task is complete counts as the claim.
-- tokens per trial, turns per trial, and Tern's repair counts
+Files: `tern_agent.py` (Harbor adapter), `run-sample.sh`, `score.mjs`, `results-sample-20.json`, and
+`little-coder-qwen3.5-9b-per-task.json`, from the
+[public leaderboard data](https://huggingface.co/datasets/harborframework/terminal-bench-2-leaderboard/tree/main/submissions/terminal-bench/2.0/little-coder__qwen3.5-9b).
 
-After each Tern trial, the verifier's reward is written into the run log with
-`npm run label -- <trial>/agent/tern --passed|--failed --reward <r> --source harbor`, so every
-trajectory carries its final grade ([format](../docs/TRAJECTORIES.md)).
+## The gate on "done"
 
-## Commands (check flags against `harbor run --help` first)
-
-```bash
-harbor run --dataset terminal-bench@2.0 --agent-import-path bench.tern_agent:TernAgent \
-  --model openrouter/<model-slug> --jobs-dir bench/runs --n-concurrent 1
-harbor run --dataset terminal-bench@2.0 --agent terminus-2 \
-  --model openrouter/<model-slug> --jobs-dir bench/runs --n-concurrent 1
-```
-
-Start with a pilot of 2 or 3 tasks (`--include-task-name <task>`) to measure tokens per trial, then
-estimate the full run's cost from it before asking to go ahead.
-
-## Before the first run
-
-- Confirm the OpenRouter slug and provider for Qwen3.6-35B-A3B, and pin the provider so every trial
-  hits the same quantization.
-- Check `tern_agent.py` against the installed Harbor version. It follows Harbor main at `fc76b3a`
-  (25 Nov 2026) and has never run.
-- Set `TERN_NODE_VERSION` to an exact Node 24 release.
-- Set `TERN_TIME_LIMIT` (seconds) a little under the tasks' agent timeout, so Tern stops itself and
-  writes its logs before Harbor kills it. `TERN_CONTEXT_LIMIT` and `TERN_TOKEN_LIMIT` are passed
-  through the same way. One value applies to every task in a job.
-- Check that the task containers can reach openrouter.ai, and how Harbor passes the key into them.
+A smaller experiment this laptop can run: [gate/](gate/README.md).

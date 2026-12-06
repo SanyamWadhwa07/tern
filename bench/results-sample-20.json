@@ -1,0 +1,272 @@
+{
+  "summary": {
+    "tasks": 20,
+    "trialsRun": 7,
+    "tern": {
+      "solved": 0,
+      "rate": 0,
+      "ci95": [
+        0,
+        0.35433884297520657
+      ]
+    },
+    "littleCoder": {
+      "solved": 5,
+      "trials": 100,
+      "rate": 0.05,
+      "ci95": [
+        0.021543361456313564,
+        0.11175196527208817
+      ]
+    },
+    "falseDone": {
+      "count": 0,
+      "ofClaims": 0,
+      "rate": null
+    },
+    "medianTokens": 173141,
+    "repairs": 0
+  },
+  "rows": [
+    {
+      "task": "build-cython-ext",
+      "ran": true,
+      "solved": false,
+      "falseDone": false,
+      "claimedDone": false,
+      "status": "time_limit",
+      "turns": 23,
+      "tokens": 242314,
+      "repairs": 0,
+      "littleCoder": "0/5"
+    },
+    {
+      "task": "caffe-cifar-10",
+      "ran": true,
+      "solved": false,
+      "falseDone": false,
+      "claimedDone": false,
+      "status": "time_limit",
+      "turns": 23,
+      "tokens": 195922,
+      "repairs": 0,
+      "littleCoder": "0/5"
+    },
+    {
+      "task": "cancel-async-tasks",
+      "ran": true,
+      "solved": false,
+      "falseDone": false,
+      "claimedDone": false,
+      "status": "time_limit",
+      "turns": 3,
+      "tokens": 8260,
+      "repairs": 0,
+      "littleCoder": "0/5"
+    },
+    {
+      "task": "count-dataset-tokens",
+      "ran": true,
+      "solved": false,
+      "falseDone": false,
+      "claimedDone": false,
+      "status": "time_limit",
+      "turns": 15,
+      "tokens": 109994,
+      "repairs": 0,
+      "littleCoder": "2/5"
+    },
+    {
+      "task": "db-wal-recovery",
+      "ran": true,
+      "solved": false,
+      "falseDone": false,
+      "claimedDone": false,
+      "status": "time_limit",
+      "turns": 28,
+      "tokens": 173141,
+      "repairs": 0,
+      "littleCoder": "0/5"
+    },
+    {
+      "task": "dna-insert",
+      "ran": true,
+      "solved": false,
+      "falseDone": false,
+      "claimedDone": false,
+      "status": "time_limit",
+      "turns": 16,
+      "tokens": 175751,
+      "repairs": 0,
+      "littleCoder": "0/5"
+    },
+    {
+      "task": "financial-document-processor",
+      "ran": true,
+      "solved": false,
+      "falseDone": false,
+      "claimedDone": false,
+      "status": "time_limit",
+      "turns": 10,
+      "tokens": 98529,
+      "repairs": 0,
+      "littleCoder": "0/5"
+    },
+    {
+      "task": "install-windows-3.11",
+      "ran": false,
+      "solved": null,
+      "falseDone": null,
+      "claimedDone": false,
+      "status": "not run",
+      "turns": null,
+      "tokens": null,
+      "repairs": null,
+      "littleCoder": "0/5"
+    },
+    {
+      "task": "kv-store-grpc",
+      "ran": false,
+      "solved": null,
+      "falseDone": null,
+      "claimedDone": false,
+      "status": "not run",
+      "turns": null,
+      "tokens": null,
+      "repairs": null,
+      "littleCoder": "3/5"
+    },
+    {
+      "task": "llm-inference-batching-scheduler",
+      "ran": false,
+      "solved": null,
+      "falseDone": null,
+      "claimedDone": false,
+      "status": "not run",
+      "turns": null,
+      "tokens": null,
+      "repairs": null,
+      "littleCoder": "0/5"
+    },
+    {
+      "task": "overfull-hbox",
+      "ran": false,
+      "solved": null,
+      "falseDone": null,
+      "claimedDone": false,
+      "status": "not run",
+      "turns": null,
+      "tokens": null,
+      "repairs": null,
+      "littleCoder": "0/5"
+    },
+    {
+      "task": "protein-assembly",
+      "ran": false,
+      "solved": null,
+      "falseDone": null,
+      "claimedDone": false,
+      "status": "not run",
+      "turns": null,
+      "tokens": null,
+      "repairs": null,
+      "littleCoder": "0/5"
+    },
+    {
+      "task": "qemu-alpine-ssh",
+      "ran": false,
+      "solved": null,
+      "falseDone": null,
+      "claimedDone": false,
+      "status": "not run",
+      "turns": null,
+      "tokens": null,
+      "repairs": null,
+      "littleCoder": "0/5"
+    },
+    {
+      "task": "raman-fitting",
+      "ran": false,
+      "solved": null,
+      "falseDone": null,
+      "claimedDone": false,
+      "status": "not run",
+      "turns": null,
+      "tokens": null,
+      "repairs": null,
+      "littleCoder": "0/5"
+    },
+    {
+      "task": "reshard-c4-data",
+      "ran": false,
+      "solved": null,
+      "falseDone": null,
+      "claimedDone": false,
+      "status": "not run",
+      "turns": null,
+      "tokens": null,
+      "repairs": null,
+      "littleCoder": "0/5"
+    },
+    {
+      "task": "schemelike-metacircular-eval",
+      "ran": false,
+      "solved": null,
+      "falseDone": null,
+      "claimedDone": false,
+      "status": "not run",
+      "turns": null,
+      "tokens": null,
+      "repairs": null,
+      "littleCoder": "0/5"
+    },
+    {
+      "task": "sqlite-db-truncate",
+      "ran": false,
+      "solved": null,
+      "falseDone": null,
+      "claimedDone": false,
+      "status": "not run",
+      "turns": null,
+      "tokens": null,
+      "repairs": null,
+      "littleCoder": "0/5"
+    },
+    {
+      "task": "torch-tensor-parallelism",
+      "ran": false,
+      "solved": null,
+      "falseDone": null,
+      "claimedDone": false,
+      "status": "not run",
+      "turns": null,
+      "tokens": null,
+      "repairs": null,
+      "littleCoder": "0/5"
+    },
+    {
+      "task": "train-fasttext",
+      "ran": false,
+      "solved": null,
+      "falseDone": null,
+      "claimedDone": false,
+      "status": "not run",
+      "turns": null,
+      "tokens": null,
+      "repairs": null,
+      "littleCoder": "0/5"
+    },
+    {
+      "task": "write-compressor",
+      "ran": false,
+      "solved": null,
+      "falseDone": null,
+      "claimedDone": false,
+      "status": "not run",
+      "turns": null,
+      "tokens": null,
+      "repairs": null,
+      "littleCoder": "0/5"
+    }
+  ]
+}

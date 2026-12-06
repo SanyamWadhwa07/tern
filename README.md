@@ -30,7 +30,8 @@ agent says it finished but the hidden tests fail.
 
 **Status:** version 0.1.0. All six planned parts of the harness are built: the small core, call
 repair, anchored edits, the verify gate, the budget guard and the scratchpad. Each is tested end to
-end offline, against a scripted model, in `npm test`. No benchmark has been run yet.
+end offline, against a scripted model, in `npm test`. The Terminal-Bench goal is not met: a first try on
+a 4 GB laptop GPU ran out of time on every task (see [Results](#results)).
 
 ## Run it
 
@@ -38,7 +39,7 @@ Needs Node.js 22.16 or newer. There is no build step and no runtime dependency.
 
 ```bash
 npm install
-npm test                 # 72 tests, scripted model, no keys, no network
+npm test                 # 87 tests, scripted model, no keys, no network
 ```
 
 Against a real model, any OpenAI-compatible endpoint works. OpenRouter is the default; a paid
@@ -91,15 +92,11 @@ afterwards with `npm run label -- <log-dir> --passed|--failed`. Details:
 
 ## Results
 
-Terminal-Bench 2.0, 89 tasks × 5 trials, same model for every harness. Plan and adapter:
-[`bench/`](bench/README.md).
+**Terminal-Bench 2.0, Qwen3.5-9B on a 4 GB laptop GPU: 0 of 7 solved, all 7 out of time.** The model
+wrote 3 to 5 tokens a second, so the run was stopped; it says more about the laptop than the harness. A
+separate pilot solved one task, `kv-store-grpc`, in one try. Details: [`bench/`](bench/README.md).
 
-| Harness | Resolution rate | Cost per solved task | False-done rate |
-|---|---|---|---|
-| Tern | not measured yet | not measured yet | not measured yet |
-| Terminus 2 | not measured yet | not measured yet | not measured yet |
-| OpenCode | not measured yet | not measured yet | not measured yet |
-| little-coder | 24.6% ± 3.2 on its own local run ([source](docs/BASELINES.md)) | not reported | not reported |
+**The gate on "done":** experiment planned in [`bench/gate/`](bench/gate/README.md), not scored yet.
 
 ## What is tested
 
