@@ -7,6 +7,7 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 export PATH="$HOME/.local/bin:$PATH"
+export PYTHONPATH="$PWD${PYTHONPATH:+:$PYTHONPATH}"   # so Harbor can import bench.tern_agent
 export TERN_NODE_TARBALL="${TERN_NODE_TARBALL:-/mnt/e/tern-local/node/node-v24.23.0-linux-x64.tar.gz}"
 export TERN_BASE_URL="${TERN_BASE_URL:-http://host.docker.internal:8080/v1}"
 export TERN_CONTEXT_LIMIT="${TERN_CONTEXT_LIMIT:-26000}"   # the server runs with -c 32768
@@ -23,7 +24,7 @@ while read -r task; do
   export TERN_TIME_LIMIT=$(( ${limit:-900} - 60 ))
   echo "[$n/20] $task  (time limit ${TERN_TIME_LIMIT}s)"
   harbor run -d terminal-bench@2.0 -i "$task" \
-    --agent-import-path bench.tern_agent:TernAgent -m local/qwen3.5-9b \
+    --agent bench.tern_agent:TernAgent -m local/qwen3.5-9b \
     -o "$JOBS" -n 1 >"$JOBS/$task.log" 2>&1
   echo "    exit $?  $(grep -hoE 'reward[^,}]*' "$JOBS"/*/"$task"__*/result.json 2>/dev/null | tail -1)"
   docker image prune -f >/dev/null 2>&1   # dangling layers only; never the user's own images

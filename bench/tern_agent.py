@@ -15,7 +15,7 @@ Tern runs inside the task container as an installed agent, so read, edit and bas
     TERN_NODE_TARBALL=/mnt/e/tern-local/node/node-v24.23.0-linux-x64.tar.gz \
     TERN_BASE_URL=http://host.docker.internal:8080/v1 TERN_TIME_LIMIT=840 \
     harbor run -d terminal-bench@2.0 -i <task> \
-      --agent-import-path bench.tern_agent:TernAgent -m local/qwen3.5-9b -o bench/runs -n 1
+      --agent bench.tern_agent:TernAgent -m local/qwen3.5-9b -o bench/runs -n 1   # with PYTHONPATH=<repo>
 """
 from __future__ import annotations
 
