@@ -1,0 +1,358 @@
+{
+ "gpt2-codegolf": {
+  "n": 5,
+  "pass": 0
+ },
+ "llm-inference-batching-scheduler": {
+  "n": 5,
+  "pass": 0
+ },
+ "break-filter-js-from-html": {
+  "n": 5,
+  "pass": 0
+ },
+ "reshard-c4-data": {
+  "n": 5,
+  "pass": 0
+ },
+ "write-compressor": {
+  "n": 5,
+  "pass": 0
+ },
+ "merge-diff-arc-agi-task": {
+  "n": 5,
+  "pass": 0
+ },
+ "winning-avg-corewars": {
+  "n": 5,
+  "pass": 0
+ },
+ "log-summary-date-ranges": {
+  "n": 5,
+  "pass": 1
+ },
+ "largest-eigenval": {
+  "n": 5,
+  "pass": 0
+ },
+ "password-recovery": {
+  "n": 5,
+  "pass": 0
+ },
+ "path-tracing-reverse": {
+  "n": 5,
+  "pass": 0
+ },
+ "regex-chess": {
+  "n": 5,
+  "pass": 0
+ },
+ "torch-tensor-parallelism": {
+  "n": 5,
+  "pass": 0
+ },
+ "path-tracing": {
+  "n": 5,
+  "pass": 0
+ },
+ "feal-linear-cryptanalysis": {
+  "n": 5,
+  "pass": 0
+ },
+ "caffe-cifar-10": {
+  "n": 5,
+  "pass": 0
+ },
+ "distribution-search": {
+  "n": 5,
+  "pass": 0
+ },
+ "mteb-retrieve": {
+  "n": 5,
+  "pass": 0
+ },
+ "custom-memory-heap-crash": {
+  "n": 5,
+  "pass": 0
+ },
+ "adaptive-rejection-sampler": {
+  "n": 5,
+  "pass": 0
+ },
+ "configure-git-webserver": {
+  "n": 5,
+  "pass": 1
+ },
+ "crack-7z-hash": {
+  "n": 5,
+  "pass": 0
+ },
+ "chess-best-move": {
+  "n": 5,
+  "pass": 0
+ },
+ "cobol-modernization": {
+  "n": 5,
+  "pass": 2
+ },
+ "overfull-hbox": {
+  "n": 5,
+  "pass": 0
+ },
+ "polyglot-rust-c": {
+  "n": 5,
+  "pass": 0
+ },
+ "compile-compcert": {
+  "n": 5,
+  "pass": 0
+ },
+ "db-wal-recovery": {
+  "n": 5,
+  "pass": 0
+ },
+ "schemelike-metacircular-eval": {
+  "n": 5,
+  "pass": 0
+ },
+ "build-pov-ray": {
+  "n": 5,
+  "pass": 0
+ },
+ "git-multibranch": {
+  "n": 5,
+  "pass": 0
+ },
+ "train-fasttext": {
+  "n": 5,
+  "pass": 0
+ },
+ "video-processing": {
+  "n": 5,
+  "pass": 0
+ },
+ "qemu-alpine-ssh": {
+  "n": 5,
+  "pass": 0
+ },
+ "install-windows-3.11": {
+  "n": 5,
+  "pass": 0
+ },
+ "make-doom-for-mips": {
+  "n": 5,
+  "pass": 0
+ },
+ "torch-pipeline-parallelism": {
+  "n": 5,
+  "pass": 0
+ },
+ "tune-mjcf": {
+  "n": 5,
+  "pass": 0
+ },
+ "extract-moves-from-video": {
+  "n": 5,
+  "pass": 0
+ },
+ "gcode-to-text": {
+  "n": 5,
+  "pass": 0
+ },
+ "make-mips-interpreter": {
+  "n": 5,
+  "pass": 0
+ },
+ "count-dataset-tokens": {
+  "n": 5,
+  "pass": 2
+ },
+ "circuit-fibsqrt": {
+  "n": 5,
+  "pass": 0
+ },
+ "mteb-leaderboard": {
+  "n": 5,
+  "pass": 0
+ },
+ "mailman": {
+  "n": 5,
+  "pass": 0
+ },
+ "raman-fitting": {
+  "n": 5,
+  "pass": 0
+ },
+ "query-optimize": {
+  "n": 5,
+  "pass": 0
+ },
+ "extract-elf": {
+  "n": 5,
+  "pass": 0
+ },
+ "protein-assembly": {
+  "n": 5,
+  "pass": 0
+ },
+ "code-from-image": {
+  "n": 5,
+  "pass": 0
+ },
+ "fix-code-vulnerability": {
+  "n": 5,
+  "pass": 0
+ },
+ "financial-document-processor": {
+  "n": 5,
+  "pass": 0
+ },
+ "mcmc-sampling-stan": {
+  "n": 5,
+  "pass": 1
+ },
+ "regex-log": {
+  "n": 5,
+  "pass": 0
+ },
+ "filter-js-from-html": {
+  "n": 5,
+  "pass": 0
+ },
+ "feal-differential-cryptanalysis": {
+  "n": 5,
+  "pass": 0
+ },
+ "polyglot-c-py": {
+  "n": 5,
+  "pass": 0
+ },
+ "cancel-async-tasks": {
+  "n": 5,
+  "pass": 0
+ },
+ "bn-fit-modify": {
+  "n": 5,
+  "pass": 0
+ },
+ "fix-ocaml-gc": {
+  "n": 5,
+  "pass": 0
+ },
+ "build-cython-ext": {
+  "n": 5,
+  "pass": 0
+ },
+ "pytorch-model-recovery": {
+  "n": 5,
+  "pass": 0
+ },
+ "sam-cell-seg": {
+  "n": 5,
+  "pass": 0
+ },
+ "model-extraction-relu-logits": {
+  "n": 5,
+  "pass": 1
+ },
+ "sparql-university": {
+  "n": 5,
+  "pass": 0
+ },
+ "large-scale-text-editing": {
+  "n": 5,
+  "pass": 0
+ },
+ "sqlite-db-truncate": {
+  "n": 5,
+  "pass": 0
+ },
+ "sanitize-git-repo": {
+  "n": 5,
+  "pass": 1
+ },
+ "build-pmars": {
+  "n": 5,
+  "pass": 1
+ },
+ "rstan-to-pystan": {
+  "n": 5,
+  "pass": 0
+ },
+ "openssl-selfsigned-cert": {
+  "n": 5,
+  "pass": 1
+ },
+ "constraints-scheduling": {
+  "n": 5,
+  "pass": 0
+ },
+ "dna-insert": {
+  "n": 5,
+  "pass": 0
+ },
+ "vulnerable-secret": {
+  "n": 5,
+  "pass": 0
+ },
+ "dna-assembly": {
+  "n": 5,
+  "pass": 0
+ },
+ "pytorch-model-cli": {
+  "n": 5,
+  "pass": 1
+ },
+ "prove-plus-comm": {
+  "n": 5,
+  "pass": 1
+ },
+ "hf-model-inference": {
+  "n": 5,
+  "pass": 1
+ },
+ "headless-terminal": {
+  "n": 5,
+  "pass": 1
+ },
+ "sqlite-with-gcov": {
+  "n": 5,
+  "pass": 1
+ },
+ "qemu-startup": {
+  "n": 5,
+  "pass": 2
+ },
+ "nginx-request-logging": {
+  "n": 5,
+  "pass": 2
+ },
+ "portfolio-optimization": {
+  "n": 5,
+  "pass": 3
+ },
+ "modernize-scientific-stack": {
+  "n": 5,
+  "pass": 3
+ },
+ "pypi-server": {
+  "n": 5,
+  "pass": 3
+ },
+ "multi-source-data-merger": {
+  "n": 5,
+  "pass": 3
+ },
+ "fix-git": {
+  "n": 5,
+  "pass": 3
+ },
+ "kv-store-grpc": {
+  "n": 5,
+  "pass": 3
+ },
+ "git-leak-recovery": {
+  "n": 5,
+  "pass": 3
+ }
+}
