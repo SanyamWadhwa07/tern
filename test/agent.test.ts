@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { run, type RunEvent } from "../src/agent.ts";
-import { Llm } from "../src/llm.ts";
+import { Llm, type Message } from "../src/llm.ts";
 import { anchorOf, scriptedModel, type Step } from "./fake.ts";
 
 const BUGGY = "function add(a, b) {\n  return a - b;\n}\nmodule.exports = { add };\n";
@@ -170,4 +170,38 @@ test("near the context limit old outputs are trimmed and the agent's notes are s
   assert.ok(sent.some((x: any) => x.role === "tool" && x.content.startsWith("[trimmed:")));
   // The full outputs are still in the event stream (and so in trajectory.jsonl).
   assert.ok(events.filter((e) => e.type === "tool").every((e) => !(e as any).result.startsWith("[trimmed:")));
+});
+
+// ------------------------------------------------------------------ hidden tests: evidence for done
+
+const fixBug = (msgs: Message[]) => ({ calls: [{ name: "edit", args: { path: "math.cjs", start: anchorOf(msgs, "return a - b"), text: "  return a + b;" } }] });
+const readMath = { calls: [{ name: "read", args: { path: "math.cjs" } }] };
+const runCheck = { calls: [{ name: "bash", args: { command: "node tests/check.cjs" } }] };
+const claimDone = { calls: [{ name: "done", args: { summary: "fixed" } }] };
+
+test("with no checks, done right after an edit is sent back once; after a run it is accepted", async () => {
+  const m = model([readMath, fixBug, claimDone, runCheck, claimDone]);
+  const r = await run({ llm: m.llm, task: "Fix add().", cwd: toyTask() });
+  assert.equal(r.status, "done");
+  assert.deepEqual(r.claims.map((c) => [c.accepted, c.evidence, c.verified]), [
+    [false, false, false],
+    [true, true, false],
+  ]);
+  assert.match(m.requests[3].body.messages.at(-1).content, /^Not done yet: you have not run anything since your last change/);
+});
+
+test("the evidence request is made once per edit, so a stubborn model is not stuck", async () => {
+  const m = model([readMath, fixBug, claimDone, claimDone]);
+  const r = await run({ llm: m.llm, task: "Fix add().", cwd: toyTask() });
+  assert.equal(r.status, "done");
+  assert.deepEqual(r.claims.map((c) => [c.accepted, c.evidence]), [
+    [false, false],
+    [true, false],
+  ]);
+});
+
+test("--no-self-check accepts done on the agent's word, for the ablation", async () => {
+  const m = model([readMath, fixBug, claimDone]);
+  const r = await run({ llm: m.llm, task: "Fix add().", cwd: toyTask(), selfCheck: false });
+  assert.deepEqual(r.claims.map((c) => [c.accepted, c.evidence]), [[true, false]]);
 });

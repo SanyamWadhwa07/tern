@@ -68,7 +68,7 @@ test("3. a command that leaves a background process holding the pipes still retu
 
 test("4. calls after an accepted done still get an answer", async () => {
   const m = scriptedModel([{ calls: [{ name: "done", args: { summary: "ok" } }, { name: "bash", args: { command: "echo" } }] }]);
-  const r = await run({ llm: llm(m.fetch), task: "t", cwd: ws() });
+  const r = await run({ llm: llm(m.fetch), task: "t", cwd: ws(), selfCheck: false });
   assert.equal(r.status, "done");
   const answered = r.messages.filter((x) => x.role === "tool").map((x) => (x as { tool_call_id: string }).tool_call_id);
   const asked = (r.messages.find((x) => x.role === "assistant") as { tool_calls: { id: string }[] }).tool_calls.map((c) => c.id);

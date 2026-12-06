@@ -40,6 +40,7 @@ export type RunOptions = {
   now?: () => number; // clock, for tests
   contextLimit?: number; // estimated tokens; past 70% the oldest tool outputs are trimmed to 50%
   notesFile?: string; // the agent's own notes, shown again whenever the context is trimmed
+  selfCheck?: boolean; // default true: with no checks, send done back once if nothing ran since the last edit
   claimsFile?: string; // JSONL, one line per done claim
   onEvent?: (e: RunEvent) => void;
   signal?: AbortSignal;
@@ -71,6 +72,8 @@ export async function run(o: RunOptions): Promise<RunResult> {
   const budget = new Budget({ timeLimitMs: o.timeLimitMs, tokenLimit: o.tokenLimit }, o.now);
   const loops = new LoopDetector();
   let loopNotes: string[] = [];
+  let ranSinceEdit = false; // a bash call since the last successful edit: evidence for done when tests are hidden
+  let askedForEvidence = false;
   const messages: Message[] = [
     { role: "system", content: systemPrompt(o.cwd, o.notesFile) },
     { role: "user", content: o.task },
@@ -162,9 +165,22 @@ export async function run(o: RunOptions): Promise<RunResult> {
         emit({ type: "tool", turn, id: call.id, name: call.name, args: call.args, result: out });
         messages.push({ role: "tool", tool_call_id: call.id, content: out });
         watch(call.name, call.args, out);
+        if (call.name === "bash") ranSinceEdit = true;
+        if (call.name === "edit" && !out.startsWith("error:")) [ranSinceEdit, askedForEvidence] = [false, false];
         continue;
       }
-      const { claim, reply: verdict } = await judgeClaim({ cwd: o.cwd, guard, checks: o.checks ?? [], summary: String(call.args.summary ?? ""), turn, signal: o.signal });
+      const askForEvidence = (o.selfCheck ?? true) && !askedForEvidence;
+      const { claim, reply: verdict } = await judgeClaim({
+        cwd: o.cwd,
+        guard,
+        checks: o.checks ?? [],
+        summary: String(call.args.summary ?? ""),
+        turn,
+        evidence: ranSinceEdit,
+        askForEvidence,
+        signal: o.signal,
+      });
+      if (!claim.accepted && !claim.evidence && askForEvidence) askedForEvidence = true; // ask once per edit
       result.claims.push(claim);
       if (o.claimsFile) {
         mkdirSync(dirname(o.claimsFile), { recursive: true });

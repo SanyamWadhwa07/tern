@@ -21,6 +21,7 @@ const USAGE = `Usage: npm run tern -- --model <id> [options] "task"
   --token-limit <n>  prompt + completion tokens for the whole run, same notes and stop
   --context-limit <n> estimated tokens; past 70% the oldest tool outputs are trimmed,
                      and the agent's notes file (notes.md in the log dir) is shown again
+  --no-self-check    with no --check, accept done even if nothing ran since the last edit
   --task-file <path> read the task from a file
   --cwd <dir>        working directory (default: current)
   --log-dir <dir>    where to write trajectory.jsonl, messages.json, claims.jsonl
@@ -44,6 +45,7 @@ const { values: v, positionals } = parseArgs({
     "time-limit": { type: "string" },
     "token-limit": { type: "string" },
     "context-limit": { type: "string" },
+    "no-self-check": { type: "boolean" },
     "task-file": { type: "string" },
     cwd: { type: "string" },
     "log-dir": { type: "string" },
@@ -119,6 +121,7 @@ const result = await run({
   tokenLimit,
   contextLimit,
   notesFile,
+  selfCheck: !v["no-self-check"],
   claimsFile: join(logDir, "claims.jsonl"),
   onEvent: say,
   signal: ac.signal,

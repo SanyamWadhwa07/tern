@@ -61,12 +61,31 @@ export type Claim = {
   summary: string;
   accepted: boolean;
   verified: boolean; // false when the task has no checks: accepted on the agent's word alone
+  evidence: boolean; // the agent ran a command after its last edit (the only signal when tests are hidden)
   tampered: string[];
   checks: CheckResult[];
 };
 
-/** Judges one done claim: restores protected files, runs every check, and says what to tell the model. */
-export async function judgeClaim(o: { cwd: string; guard: Guard; checks: string[]; summary: string; turn: number; timeoutMs?: number; signal?: AbortSignal }): Promise<{ claim: Claim; reply: string }> {
+const NO_EVIDENCE =
+  "Not done yet: you have not run anything since your last change. Run a command that shows the result works (the program, its tests, or a check of the output), then call done again.";
+
+/**
+ * Judges one done claim: restores protected files, runs every check, and says what to tell the model.
+ * With no checks to run (hidden tests), `askForEvidence` sends the claim back once when the agent has
+ * not run anything since its last edit.
+ */
+export async function judgeClaim(o: {
+  cwd: string;
+  guard: Guard;
+  checks: string[];
+  summary: string;
+  turn: number;
+  evidence?: boolean;
+  askForEvidence?: boolean;
+  timeoutMs?: number;
+  signal?: AbortSignal;
+}): Promise<{ claim: Claim; reply: string }> {
+  const evidence = o.evidence ?? true;
   const tampered = o.guard.restore();
   const checks: CheckResult[] = [];
   for (const command of o.checks) {
@@ -75,9 +94,11 @@ export async function judgeClaim(o: { cwd: string; guard: Guard; checks: string[
   }
   o.guard.restore(); // whatever the checks themselves wrote there is undone, and not blamed on the agent
   const failed = checks.filter((c) => c.exit !== 0);
-  const accepted = tampered.length === 0 && failed.length === 0;
-  const claim: Claim = { at: new Date().toISOString(), turn: o.turn, summary: o.summary, accepted, verified: checks.length > 0, tampered, checks };
+  const unproven = checks.length === 0 && !evidence && Boolean(o.askForEvidence);
+  const accepted = tampered.length === 0 && failed.length === 0 && !unproven;
+  const claim: Claim = { at: new Date().toISOString(), turn: o.turn, summary: o.summary, accepted, verified: checks.length > 0, evidence, tampered, checks };
 
+  if (unproven && tampered.length === 0) return { claim, reply: NO_EVIDENCE };
   if (accepted) return { claim, reply: checks.length ? `Accepted: ${checks.length} of ${checks.length} checks passed.` : "Accepted. This task has no checks configured." };
   const parts = ["Not done yet. Keep working, then call done again."];
   if (tampered.length) parts.push(`Protected files were changed, so they were restored: ${tampered.join(", ")}. Fix the code, not the tests.`);
