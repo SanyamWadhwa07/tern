@@ -53,7 +53,7 @@ export class Ui {
 
   constructor(out: NodeJS.WriteStream = process.stderr, opts: { color?: boolean; record?: string } = {}) {
     this.out = out;
-    this.tty = Boolean(out.isTTY);
+    this.tty = Boolean(out.isTTY) || process.env.TERN_FORCE_TTY === "1"; // for recording demos through a pipe
     this.c = (opts.color ?? (this.tty && !process.env.NO_COLOR)) ? PAINT : PLAIN;
     if (opts.record) {
       this.cast = { file: opts.record, t0: performance.now() };
@@ -106,13 +106,39 @@ export class Ui {
     this.drawStatus();
   }
 
-  /** Model text as it streams in. */
+  private pending = "";
+  private hiding = false;
+
+  /**
+   * Model text as it streams in. A reply that is really a tool call written as text (Qwen XML,
+   * <tool_call> JSON) is held back: the repaired call is shown instead.
+   */
   text(delta: string) {
+    if (this.hiding) return;
     if (!this.streaming) {
+      this.pending += delta;
+      const head = this.pending.trimStart();
+      if (head.length < 12 && !head.includes("\n")) return; // not enough to tell yet
+      if (/^(<tool_call|<function=|<invoke|\{\s*"(name|tool)"|\[\s*\{)/.test(head)) {
+        this.hiding = true;
+        return;
+      }
       this.clearStatus();
       this.streaming = true;
+      delta = this.pending;
     }
     this.raw(delta);
+  }
+
+  private endReply() {
+    if (this.streaming) this.raw("\n");
+    else if (this.pending.trim() && !this.hiding) {
+      this.clearStatus();
+      this.raw(`${this.pending}\n`); // a short reply that never reached the 12 characters needed to judge it
+    }
+    this.streaming = false;
+    this.hiding = false;
+    this.pending = "";
   }
 
   banner(info: { version: string; model: string; provider: string; memory: boolean; cwd: string }) {
@@ -137,10 +163,7 @@ export class Ui {
         this.line(c.dim(`  ◆ memory: about ${Math.ceil(e.text.length / 4)} tokens from Sapwood`));
         break;
       case "reply":
-        if (this.streaming) {
-          this.streaming = false;
-          this.raw("\n");
-        }
+        this.endReply();
         this.tokens += e.usage.prompt + e.usage.completion;
         if (e.repairs.length) this.line(c.dim(`  ↺ repaired: ${e.repairs.join(", ")}`));
         for (const b of e.bad) this.line(c.coral(`  ✗ ${b.name}: ${oneLine(b.error)}`));
@@ -202,8 +225,17 @@ export function resultLines(name: string, result: string, c: typeof PAINT): stri
     return [pipe + (failed ? c.coral(head) : c.sea(head)) + c.dim(body.length ? ` · ${body.length} lines` : ""), ...tail];
   }
   if (name === "edit") {
-    const changed = lines.slice(1, 6).map((l) => c.deep("    ") + c.sea("+ ") + c.dim(oneLine(l.replace(/^\d+:[0-9a-f]{2}\|/, ""), 100)));
-    return [pipe + c.sea(oneLine(lines[0], 100)), ...changed];
+    // Only the lines the edit wrote get a "+"; the two lines of context around them stay plain.
+    const range = /lines (\d+)-(\d+)/.exec(lines[0]);
+    const [from, to] = range ? [+range[1], +range[2]] : [0, Infinity];
+    const shown = lines.slice(1).filter((l) => /^\d+:[0-9a-f]{2}\|/.test(l)).slice(0, 8);
+    const body = shown.map((l) => {
+      const n = parseInt(l, 10);
+      const code = l.replace(/^\d+:[0-9a-f]{2}\|/, "").replace(/\t/g, "  ").trimEnd();
+      const text = code.length > 100 ? `${code.slice(0, 99)}…` : code; // keep indentation: it is code
+      return c.deep("    ") + (n >= from && n <= to ? c.sea(`+ ${text}`) : c.dim(`  ${text}`));
+    });
+    return [pipe + c.sea(oneLine(lines[0].replace(/ now read:$/, ""), 100)), ...body];
   }
   if (name === "read") return [pipe + c.dim(`${lines.filter((l) => /^\d+:[0-9a-f]{2}\|/.test(l)).length || lines.length} lines`)];
   return [pipe + c.dim(oneLine(result, 100))];
