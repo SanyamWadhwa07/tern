@@ -1,37 +1,38 @@
 # Tern site: design
 
-**Idea: sea glass at night.** A tern is a seabird that crosses open water on very little. The page is a
-dark sea; panels are frosted sea glass over it; amber is the lighthouse, used for the one action that
-matters and for the bird. Dark only, by choice: glass reads as glass only against the night.
+**Idea: the product is the page.** The hero is a real Tern session replaying in a terminal, under a
+short monospace headline. Everything else is quiet: a near-black ground (paper in light mode), hairline
+rules, green for marks and amber for the one action and the bird. Set after a survey of opencode,
+Claude Code, Amp, Factory, Warp, Ghostty, Zed, Linear and others (December 2026).
 
 ## Colour
 
-| Token | Hex | Use |
-|---|---|---|
-| `--night` | `#04100d` | page ground |
-| `--glass` | `rgba(16, 48, 39, 0.42)` | panels, with `backdrop-filter: blur(14px)` |
-| `--edge` | `rgba(140, 230, 195, 0.16)` | panel borders and table rules |
-| `--foam` | `#e8f3ee` | text and headings |
-| `--mist` | `#9bb8ad` | secondary text (contrast 8.4:1 on night) |
-| `--sea` | `#5ec9a0` | marks, links, success; the same green as the terminal interface |
-| `--deep` | `#2e8a68` | the sea lines in the logo and the hero |
-| `--lamp` | `#f0b43c` | primary action, the tern, focus ring; nowhere decorative |
-| `--coral` | `#ff6b5b` | errors in the terminal replay only |
+| Token | Dark (default) | Light | Use |
+|---|---|---|---|
+| `--bg` | `#0a0d0c` | `#f2f4f1` | page ground, flat |
+| `--edge` | white 9% | ink 10% | hairlines, table rules, borders |
+| `--ink` / `--text` | `#f3f6f4` / `#dfe6e2` | `#0f1412` / `#1c2320` | headings / body |
+| `--muted` | `#9aa6a0` | `#56615c` | secondary text |
+| `--green` | `#3ecf8e` | `#0b6b47` | marks and links; the terminal's sea-green |
+| `--amber` | `#f0b43c` | `#9a6500` | Install button, the selected choice, the tern |
+| `--term` | `#070a09` | `#0d1210` | terminal panes, dark in both themes |
+
+Glass (blur) only on the sticky nav and the hero terminal. No gradients or colour blobs.
 
 ## Type
 
-- **Schibsted Grotesk** 700 for headings, tight tracking at display sizes.
-- **Geist** 400/500 for body, 17px / 1.6, measure under 70 characters.
-- **Geist Mono** for commands, the terminal replay and numbers in tables.
-- Sentence case everywhere. No eyebrow labels, no all-caps.
+- **Geist Mono** 500 for h1 and h2, tracking -0.05em: the page reads like the terminal it sells.
+- **Geist** 400/500 for body, 16.5px / 1.6.
+- Sentence case. No eyebrow pills, no all-caps labels.
 
-## The one memorable thing
+## Layout and motion
 
-The hero's glass terminal replays a recorded Tern session, cast by `--record`, with its colours and the
-tern flying over the status line. The page says what drove it. With reduced motion it shows the final
-frame and does not animate.
+- Centred hero: headline, one sentence, the install command, Install and GitHub, then the terminal.
+- Sections: a label column on the left, content on the right, hairline rows instead of card grids.
+- Motion: the terminal replay (each wait shortened to about 1.5 s) and the catch widget, which cycles
+  only while on screen and stops once the reader picks an example. Reduced motion shows final states.
 
 ## Writing
 
-Plain and specific. Every number is either measured by Tern's own tests or links to its source.
-Results that do not exist yet say "not measured yet".
+Plain and specific. Numbers are measured by Tern's own runs and tests, or link to their source.
+No results table until the benchmark has run.

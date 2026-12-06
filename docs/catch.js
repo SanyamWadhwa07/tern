@@ -41,10 +41,17 @@
     b.addEventListener("click", function () { clearInterval(cycle); show(b.dataset.k); });
   });
   show("call");
-  if (!still) {
-    var i = 0;
-    cycle = setInterval(function () { i = (i + 1) % keys.length; show(keys[i]); }, 6500);
-    document.getElementById("catch").addEventListener("pointerenter", function () { clearInterval(cycle); });
+  // Cycle through the examples only while the widget is on screen, and stop for good once the reader
+  // picks one or points at it.
+  var box = document.getElementById("catch"), i = 0, stopped = false;
+  function stop() { stopped = true; clearInterval(cycle); }
+  buttons.forEach(function (b) { b.addEventListener("click", stop); });
+  box.addEventListener("pointerenter", stop);
+  if (!still && "IntersectionObserver" in window) {
+    new IntersectionObserver(function (entries) {
+      clearInterval(cycle);
+      if (entries[0].isIntersecting && !stopped) cycle = setInterval(function () { i = (i + 1) % keys.length; show(keys[i]); }, 6500);
+    }, { threshold: 0.4 }).observe(box);
   }
 
   var theme = document.getElementById("theme");

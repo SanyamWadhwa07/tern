@@ -152,3 +152,47 @@ tr.us td { background: var(--amber-soft); }
 footer { border-top: 1px solid var(--edge); }
 footer .wrap { display: flex; justify-content: space-between; gap: 20px; flex-wrap: wrap; padding-block: 32px 48px; color: var(--subtle); font-size: 0.88rem; }
 footer a { color: var(--muted); margin-left: 18px; }
+
+/* ---- Pass 3, after the design survey: dark by default, flat ground, mono display type, glass only
+   on the nav and the hero terminal, the product in the hero. ---- */
+:root {
+  --bg: #0a0d0c; --ground: #0a0d0c;
+  --glass: rgba(255, 255, 255, 0.035); --glass-2: rgba(255, 255, 255, 0.06); --edge: rgba(255, 255, 255, 0.09); --edge-2: rgba(255, 255, 255, 0.16);
+  --ink: #f3f6f4; --text: #dfe6e2; --muted: #9aa6a0; --subtle: #6f7b75;
+  --green: #3ecf8e; --green-soft: rgba(62, 207, 142, 0.12); --amber: #f0b43c; --amber-soft: rgba(240, 180, 60, 0.14); --red: #ff6b5b;
+  --term: #070a09; color-scheme: dark;
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    --bg: #f2f4f1; --ground: #f2f4f1;
+    --glass: rgba(255, 255, 255, 0.7); --glass-2: rgba(255, 255, 255, 0.9); --edge: rgba(15, 20, 18, 0.1); --edge-2: rgba(15, 20, 18, 0.2);
+    --ink: #0f1412; --text: #1c2320; --muted: #56615c; --subtle: #6b766f;
+    --green: #0b6b47; --green-soft: rgba(11, 107, 71, 0.1); --amber: #9a6500; --amber-soft: rgba(224, 160, 30, 0.16); --red: #c0392b;
+    --term: #0d1210; color-scheme: light;
+  }
+}
+:root[data-theme="light"] {
+  --bg: #f2f4f1; --ground: #f2f4f1;
+  --glass: rgba(255, 255, 255, 0.7); --glass-2: rgba(255, 255, 255, 0.9); --edge: rgba(15, 20, 18, 0.1); --edge-2: rgba(15, 20, 18, 0.2);
+  --ink: #0f1412; --text: #1c2320; --muted: #56615c; --subtle: #6b766f;
+  --green: #0b6b47; --green-soft: rgba(11, 107, 71, 0.1); --amber: #9a6500; --amber-soft: rgba(224, 160, 30, 0.16); --red: #c0392b;
+  --term: #0d1210; color-scheme: light;
+}
+h1, h2 { font-family: var(--mono); font-weight: 500; }
+h1 { font-size: clamp(2.6rem, 6.4vw, 5rem); letter-spacing: -0.06em; line-height: 1.02; max-width: 15ch; margin-inline: auto; }
+h2 { letter-spacing: -0.05em; }
+.glass { backdrop-filter: none; -webkit-backdrop-filter: none; background: transparent; }
+.hero { display: grid; grid-template-columns: 1fr; justify-items: center; text-align: center; gap: 0; padding-block: 88px 40px; }
+.hero .lede { margin: 22px auto 0; max-width: 36rem; font-size: 1.15rem; }
+.hero .install { margin: 30px auto 0; width: min(100%, 36rem); border: 1px solid var(--edge-2); background: var(--glass-2); text-align: left; font-family: var(--mono); }
+.hero .ctas { justify-content: center; margin-top: 14px; }
+.btn.primary { background: var(--amber); color: #1a1204; }
+.btn.primary:hover { filter: brightness(1.06); }
+.hero .term { margin-top: 56px; width: 100%; max-width: 1000px; text-align: left; background: var(--term); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); box-shadow: 0 30px 80px -30px rgba(0, 0, 0, 0.55); }
+.hero .term pre { height: 476px; font-size: 13.5px; line-height: 1.6; }
+@media (max-width: 720px) { .hero .term pre { font-size: 11px; height: 400px; } }
+.hero .note { margin-top: 14px; max-width: 46rem; text-align: center; }
+.catch { padding: 0; margin-top: 32px; }
+.providers > div { border: 1px solid var(--edge); border-radius: 14px; }
+.tw { border: 1px solid var(--edge); border-radius: 14px; }
+h1 { max-width: 18ch; }

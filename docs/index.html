@@ -24,10 +24,9 @@
     <a class="brand" href="#top"><img src="assets/logo.svg" alt="">Tern</a>
     <nav class="links" aria-label="Sections">
       <a href="#how">How it works</a>
-      <a href="#terminal">The terminal</a>
+      <a href="#catches">What it catches</a>
       <a href="#memory">Memory</a>
       <a href="#models">Models</a>
-      <a href="#results">Results</a>
       <a href="#install">Install</a>
     </nav>
     <div class="end">
@@ -39,19 +38,28 @@
 
 <main id="top">
   <div class="wrap hero">
-    <div>
-      <span class="tag"><img src="assets/logo.svg" alt="">A coding agent for small open models</span>
-      <h1>Make small models finish the job.</h1>
-      <p class="lede">Small open models know what to do and fumble how to say it: a broken tool call, an early "done", a test edited to pass. Tern catches each one in code, so the model you can run on a laptop gets its work through.</p>
-      <div class="install glass"><code id="cmd">git clone https://github.com/SanyamWadhwa07/tern &amp;&amp; cd tern &amp;&amp; npm install</code><button class="copy" type="button" data-copy="cmd">Copy</button></div>
-      <div class="ctas">
-        <a class="btn primary" href="#install">Get started</a>
-        <a class="btn ghost" href="#terminal">See a session</a>
-      </div>
-      <p class="fine">Node 22.16 or newer. No build step and no runtime dependencies.</p>
+    <h1>Make small models finish the job.</h1>
+    <p class="lede">A terminal coding agent that catches what small open models get wrong, so a laptop model gets real work done.</p>
+    <div class="install"><code id="cmd">git clone https://github.com/SanyamWadhwa07/tern &amp;&amp; cd tern &amp;&amp; npm install</code><button class="copy" type="button" data-copy="cmd">Copy</button></div>
+    <div class="ctas">
+      <a class="btn primary" href="#install">Install</a>
+      <a class="btn ghost" href="https://github.com/SanyamWadhwa07/tern">GitHub</a>
     </div>
+    <figure class="term glass" id="terminal">
+      <div class="chrome"><i></i><i></i><i></i><span>tern on Qwen3.5-9B, on a laptop GPU</span><button id="again" type="button">Replay</button></div>
+      <pre id="screen" data-cast="demo/qwen3.5-9b-toy.cast" aria-label="A recorded Tern session in which Qwen3.5-9B fixes a bug"></pre>
+    </figure>
+    <p class="note">A real run, recorded with <code>tern --record</code>: Qwen3.5-9B (Q4_K_M) through llama.cpp on a 4 GB laptop GPU fixed a bug in 9 turns, 179 s and 13,923 tokens. Pauses are shortened, and the user name in the <code>ls</code> output is replaced.</p>
+  </div>
 
-    <div class="catch glass" id="catch">
+  <div class="strip"><div class="wrap"><b>Runs on</b> llama.cpp <span>LM Studio</span> <span>vLLM</span> <span>Ollama</span> <span>Groq</span> <span>Google AI Studio</span> <span>NVIDIA</span> <span>OpenRouter</span></div></div>
+
+  <section id="catches">
+    <div class="wrap sec">
+      <div class="label">What it catches</div>
+      <div>
+        <h2>Four ways a small model loses a task.</h2>
+    <div class="catch" id="catch">
       <div class="top"><span class="q">What does the model get wrong?</span><span class="src">Outputs from Tern's own tests</span></div>
       <div class="seg" role="group" aria-label="Failure">
         <button type="button" data-k="call" aria-pressed="true">A broken tool call</button>
@@ -65,9 +73,9 @@
         <div class="pane tern"><div class="lab">Tern</div><pre id="tern"></pre></div>
       </div>
     </div>
-  </div>
-
-  <div class="strip"><div class="wrap"><b>Runs on</b> llama.cpp <span>LM Studio</span> <span>vLLM</span> <span>Ollama</span> <span>Groq</span> <span>Google AI Studio</span> <span>NVIDIA</span> <span>OpenRouter</span></div></div>
+      </div>
+    </div>
+  </section>
 
   <section id="why">
     <div class="wrap sec">
@@ -82,7 +90,6 @@
               <tr><td>Claude Opus 4.6</td><td>Meta-Harness</td><td class="n">76.4% ± 2.4</td></tr>
               <tr><td>Claude Opus 4.6</td><td>Claude Code</td><td class="n">58.0% ± 2.9</td></tr>
               <tr><td>Qwen3.5-9B</td><td>little-coder</td><td class="n">9.2% ± 2.4</td></tr>
-              <tr class="us"><td>Qwen3.5-9B</td><td>Tern</td><td class="n">not measured yet</td></tr>
             </tbody>
           </table>
         </div>
@@ -104,21 +111,6 @@
           <div class="row"><span class="fail">Editing the tests until they pass.</span><div><h3>Read-only tests</h3><p>Edit refuses protected files, and a shell command that changes them is undone straight after.</p></div></div>
           <div class="row"><span class="fail">Running out of time, or going in circles.</span><div><h3>A budget the model can see</h3><p>Notes at 75% and 90% of a time or token limit, a clean stop at 100%, and a stop when one call keeps giving one result.</p></div></div>
         </div>
-      </div>
-    </div>
-  </section>
-
-  <section id="terminal">
-    <div class="wrap sec">
-      <div class="label">The terminal</div>
-      <div>
-        <h2>A tern flies while it works.</h2>
-        <p class="intro">Replies stream in, each tool call gets one line and a short result, and the status line shows a small tern crossing the sea with the time and tokens so far. It paints text only, so a transparent terminal stays transparent.</p>
-        <figure class="term" style="margin-top:32px">
-          <div class="chrome"><i></i><i></i><i></i><span>tern on Qwen3.5-9B: fix add() in math.cjs</span><button id="again" type="button">Replay</button></div>
-          <pre id="screen" data-cast="demo/qwen3.5-9b-toy.cast" aria-label="A recorded Tern session in which Qwen3.5-9B fixes a bug"></pre>
-        </figure>
-        <p class="note">A real run, recorded with <code>tern --record</code>: Qwen3.5-9B (Q4_K_M) through llama.cpp on a laptop GPU with 4 GB. It took 9 turns, 179 s and 13,923 tokens; pauses are shortened to 1.2 s here, and the user name in the <code>ls</code> output is replaced.</p>
       </div>
     </div>
   </section>
@@ -145,27 +137,6 @@
           <div class="glass"><span class="k">free tier</span><h3>Groq, Google, NVIDIA</h3><p><code>tern key groq</code>, then <code>tern use groq &lt;model&gt;</code>.</p></div>
           <div class="glass"><span class="k">any endpoint</span><h3>OpenRouter and the rest</h3><p>Cost per call is read from the stream and summed for each run.</p></div>
         </div>
-      </div>
-    </div>
-  </section>
-
-  <section id="results">
-    <div class="wrap sec">
-      <div class="label">Results</div>
-      <div>
-        <h2>Measured against little-coder, task by task.</h2>
-        <p class="intro">Same model and file, Qwen3.5-9B Q4_K_M, compared with little-coder's published trials. Every Tern cell stays empty until it is measured.</p>
-        <div class="tw glass">
-          <table>
-            <thead><tr><th>Measure</th><th>little-coder</th><th>Tern</th></tr></thead>
-            <tbody>
-              <tr><td>Terminal-Bench 2.0 score</td><td class="n">9.2% ± 2.4 (41 of 445)</td><td class="n">not measured yet</td></tr>
-              <tr><td>Tasks solved at least once</td><td class="n">23 of 89</td><td class="n">not measured yet</td></tr>
-              <tr><td>False "done" rate</td><td class="n">not reported</td><td class="n">not measured yet</td></tr>
-            </tbody>
-          </table>
-        </div>
-        <p class="note">little-coder's trials: <a href="https://huggingface.co/datasets/harborframework/terminal-bench-2-leaderboard/tree/main/submissions/terminal-bench/2.0/little-coder__qwen3.5-9b">leaderboard data</a>.</p>
       </div>
     </div>
   </section>
