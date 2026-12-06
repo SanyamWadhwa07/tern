@@ -15,12 +15,13 @@ JOBS="bench/runs/sample-20"
 mkdir -p "$JOBS"
 start="${1:-1}"
 n=0
-while read -r task; do
+while read -r task <&3; do   # the list comes on fd 3, so nothing in the loop can read it from stdin
   n=$((n + 1))
   [ "$n" -lt "$start" ] && continue
   # The task's own agent timeout, from Harbor's cached copy of the dataset, minus a margin for setup.
   toml=$(find "$HOME/.cache/harbor" -path "*${task}*" -name task.toml 2>/dev/null | head -1)
-  limit=$(awk '/^\[agent\]/{a=1;next} /^\[/{a=0} a && /timeout_sec/{gsub(/[^0-9.]/,"",$0); print int($0); exit}' "$toml" 2>/dev/null)
+  limit=""
+  [ -n "$toml" ] && limit=$(awk '/^\[agent\]/{a=1;next} /^\[/{a=0} a && /timeout_sec/{gsub(/[^0-9.]/,"",$0); print int($0); exit}' "$toml")
   export TERN_TIME_LIMIT=$(( ${limit:-900} - 60 ))
   echo "[$n/20] $task  (time limit ${TERN_TIME_LIMIT}s)"
   harbor run -d terminal-bench@2.0 -i "$task" \
@@ -28,4 +29,4 @@ while read -r task; do
     -o "$JOBS" -n 1 >"$JOBS/$task.log" 2>&1 </dev/null   # Harbor reads stdin; without this it eats the task list
   echo "    exit $?  $(grep -hoE '"reward": [0-9.]+' "$JOBS"/*/"$task"__*/result.json 2>/dev/null | tail -1)"
   docker image prune -f >/dev/null 2>&1   # dangling layers only; never the user's own images
-done < bench/tb2-sample-20.txt
+done 3< bench/tb2-sample-20.txt
