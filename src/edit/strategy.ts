@@ -28,7 +28,8 @@ const plain = (lines: string[], from: number, to: number) => lines.slice(Math.ma
 const endNewline = (text: string) => (text === "" || text.endsWith("\n") ? text : text + "\n");
 
 function whole(args: Record<string, unknown>, current: string | null): Applied {
-  const text = endNewline(String(args.text ?? ""));
+  const given = endNewline(String(args.text ?? ""));
+  const text = current?.includes("\r\n") ? given.replace(/\r?\n/g, "\r\n") : given; // read showed plain "\n" lines
   const lines = splitLines(text).lines;
   return { ok: true, text, from: 1, to: lines.length, removed: current === null ? [] : splitLines(current).lines };
 }

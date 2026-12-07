@@ -11,7 +11,7 @@ import type { EditStrategy, FailureKind } from "./edit/strategy.ts";
 import { editSpec, systemPrompt, tools } from "./prompt.ts";
 import { repairCalls, type RawCall } from "./repair.ts";
 import { ShellWatch, type Snapshot } from "./snapshot.ts";
-import { runTool } from "./tools.ts";
+import { runTool, type EditFailures } from "./tools.ts";
 
 // Every event carries what a training set needs: the model's raw output next to its repaired form,
 // each tool call with its id, arguments and result, and every done claim with its checks.
@@ -107,6 +107,7 @@ export async function run(o: RunOptions): Promise<RunResult> {
   ];
   const t0 = performance.now();
   const metrics: TaskMetrics = { ms: 0, modelMs: 0, commands: 0, edits: { strategy: o.edit?.id ?? "anchor", applied: 0, rejected: {} } };
+  const failures = new Map<string, EditFailures>();
   const onEdit = (failed?: FailureKind | "refused") => {
     if (failed) metrics.edits.rejected[failed] = (metrics.edits.rejected[failed] ?? 0) + 1;
     else metrics.edits.applied++;
@@ -205,7 +206,7 @@ export async function run(o: RunOptions): Promise<RunResult> {
       }
       if (call.name !== "done") {
         emit({ type: "call", turn, id: call.id, name: call.name, args: call.args });
-        const out = await runTool(call, { cwd: o.cwd, confirm: o.confirm, maxChars: o.contextLimit && 1.2 * o.contextLimit, guard, signal: o.signal, edit: o.edit, onEdit, snapshot: o.snapshot, watch, notesFile: o.notesFile });
+        const out = await runTool(call, { cwd: o.cwd, confirm: o.confirm, maxChars: o.contextLimit && 1.2 * o.contextLimit, guard, signal: o.signal, edit: o.edit, failures, onEdit, snapshot: o.snapshot, watch, notesFile: o.notesFile });
         emit({ type: "tool", turn, id: call.id, name: call.name, args: call.args, result: out });
         messages.push({ role: "tool", tool_call_id: call.id, content: out });
         track(call.name, call.args, out);

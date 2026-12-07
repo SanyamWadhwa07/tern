@@ -3,7 +3,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { splitLines } from "./anchors.ts";
-import { anchor, type EditStrategy, type FailureKind } from "./edit/strategy.ts";
+import { anchor, wholeFile, type EditStrategy, type FailureKind } from "./edit/strategy.ts";
 import type { Guard } from "./gate.ts";
 import type { Call } from "./repair.ts";
 import { risk } from "./risky.ts";
@@ -15,6 +15,7 @@ export type ToolContext = {
   guard: Guard;
   signal?: AbortSignal;
   edit?: EditStrategy;
+  failures?: Map<string, EditFailures>; // replace edits that failed, by file
   onEdit?: (failed?: FailureKind | "refused") => void; // every edit call: how it failed, or nothing when it applied
   snapshot?: Snapshot; // makes edits undoable and keeps them inside the workspace
   watch?: ShellWatch; // notes which files shell commands change
@@ -23,6 +24,15 @@ export type ToolContext = {
   notesFile?: string; // the agent's own notes: outside the workspace, never part of a rollback
 };
 
+/** `count` leaves out failures that a fresh read would fix; `reread` is set by a read after a failure. */
+export type EditFailures = { count: number; reread: boolean };
+
+// After two failures that reading again did not fix, the model may send the whole file instead. Only for
+// a file that one read shows in full, so it never overwrites lines it has not seen.
+const mayWriteWhole = (ctx: ToolContext, file: string, current: string | null) =>
+  ctx.edit?.id === "replace" && (ctx.failures?.get(file)?.count ?? 0) >= 2 &&
+  current !== null && current.length <= Math.min(12_000, ctx.maxChars ?? 12_000) && splitLines(current).lines.length <= 400;
+
 function read(ctx: ToolContext, a: { path: string; offset?: number; limit?: number }): string {
   const file = resolve(ctx.cwd, a.path);
   if (!existsSync(file)) return `error: no such file or directory: ${a.path}`;
@@ -30,6 +40,8 @@ function read(ctx: ToolContext, a: { path: string; offset?: number; limit?: numb
     const names = readdirSync(file, { withFileTypes: true }).map((d) => (d.isDirectory() ? `${d.name}/` : d.name)).sort();
     return names.length > 300 ? `${names.slice(0, 300).join("\n")}\n(${names.length - 300} more entries)` : names.join("\n") || "(empty directory)";
   }
+  const failed = ctx.failures?.get(file);
+  if (failed) failed.reread = true;
   const bytes = readFileSync(file);
   if (bytes.subarray(0, 8000).includes(0)) return `error: ${a.path} is a binary file (${bytes.length} bytes). Inspect it with bash.`;
   const { lines } = splitLines(bytes.toString("utf8"));
@@ -49,8 +61,16 @@ function edit(ctx: ToolContext, a: Record<string, unknown>): string {
   const path = String(a.path);
   const file = resolve(ctx.cwd, path);
   if (ctx.guard.isProtected(file)) return ctx.onEdit?.("refused"), `error: ${path} is protected and read-only. Fix the code, not the tests or checks.`;
-  const r = s.apply(existsSync(file) ? readFileSync(file, "utf8") : null, a);
-  if (!r.ok) return ctx.onEdit?.(r.kind), `error: ${r.error}`;
+  const current = existsSync(file) ? readFileSync(file, "utf8") : null;
+  const r = !a.old && a.new && mayWriteWhole(ctx, file, current) ? wholeFile.apply(current, { text: a.new }) : s.apply(current, a);
+  if (!r.ok) {
+    ctx.onEdit?.(r.kind);
+    const f = ctx.failures?.get(file) ?? { count: 0, reread: false };
+    if (r.kind === "format" || (r.kind === "not_found" && f.reread)) f.count++;
+    f.reread = false;
+    ctx.failures?.set(file, f);
+    return `error: ${r.error}${mayWriteWhole(ctx, file, current) ? " Or send the whole file: give only path and new, with the complete new text." : ""}`;
+  }
   if (ctx.snapshot && !(ctx.notesFile && file === resolve(ctx.notesFile))) {
     try {
       ctx.snapshot.write(file, r.text);
@@ -63,6 +83,7 @@ function edit(ctx: ToolContext, a: Record<string, unknown>): string {
     writeFileSync(file, r.text);
   }
   ctx.onEdit?.();
+  ctx.failures?.delete(file);
   const lines = splitLines(r.text).lines;
   const shown = s.view(lines, r.from - 2, Math.min(Math.max(r.from, r.to) + 2, r.from + 40));
   if (lines.length === r.to - r.from + 1) return `wrote ${lines.length} lines to ${path}:\n${shown}`; // the whole file

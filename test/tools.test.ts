@@ -34,6 +34,27 @@ test("in a small context, long reads and outputs are cut, and the rest can be re
   assert.match(await runTool(call("bash", { command: `node -e "console.log('y'.repeat(5000))"` }), ctx), /\[\.\.\. 4000 characters cut \.\.\.\]/);
 });
 
+test("after failed replace edits that reading again did not fix, a small file may be sent whole", async () => {
+  const ctx = { ...workspace(), edit: replace, failures: new Map() };
+  writeFileSync(join(ctx.cwd, "win.txt"), "one\r\ntwo\r\n");
+  const miss = () => runTool(call("edit", { path: "win.txt", old: "tow", new: "TWO" }), ctx);
+  const read = () => runTool(call("read", { path: "win.txt" }), ctx);
+  const whole = () => runTool(call("edit", { path: "win.txt", new: "one\nTWO" }), ctx);
+  await miss();
+  assert.doesNotMatch(await miss(), /whole file/); // not read again in between: does not count
+  await read();
+  assert.doesNotMatch(await miss(), /whole file/);
+  await read();
+  assert.match(await miss(), /Or send the whole file/);
+  assert.match(await runTool(call("edit", { path: "win.txt", new: "" }), ctx), /^error: old is empty/); // never wipes it
+  assert.match(await whole(), /^wrote 2 lines/);
+  assert.equal(readFileSync(join(ctx.cwd, "win.txt"), "utf8"), "one\r\nTWO\r\n");
+  assert.match(await whole(), /^error: old is empty/); // one success starts the count again
+
+  writeFileSync(join(ctx.cwd, "big.txt"), "x\n".repeat(401));
+  for (let i = 0; i < 4; i++) assert.doesNotMatch(await runTool(call("edit", { path: "big.txt", new: "y" }), ctx), /whole file/);
+});
+
 test("edit writes new files, edits by anchor, and refuses protected paths", async () => {
   const ctx = workspace();
   assert.match(await runTool(call("edit", { path: "src/new.py", text: "print(1)" }), ctx), /^wrote 1 lines to src\/new.py/);

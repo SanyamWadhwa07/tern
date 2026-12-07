@@ -81,6 +81,8 @@ afterwards with `npm run label -- <log-dir> --passed|--failed`. Details:
 - **Three ways to edit a file.** `replace` (the default) sends the exact old text and the new text,
   `whole` rewrites the file, and `anchor` names lines by the tags `read` shows (`12:a3`). Pick one with
   `--edit`. Anchors were Tern 0.1's only format; a check on a 9B model changed the default.
+  When find-and-replace keeps failing on a small file, even after reading it again, the model may send
+  that one file whole.
 - **"Done" is a claim, checked.** A `done` call runs the task's checks. If one fails, the model
   gets the output and keeps working. Every claim is logged with its checks, accepted or not.
 - **Edits can be undone.** A run ends with one diff to keep or roll back, and `tern rollback` does it
