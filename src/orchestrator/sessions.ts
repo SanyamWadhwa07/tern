@@ -18,6 +18,7 @@ export type Choice = { provider?: string; baseUrl: string; model: string };
 /** What is saved for each session. */
 export type Saved = {
   id: string;
+  created: string;
   root: string;
   parent?: string; // the lead session, for a subagent
   title: string;
@@ -37,6 +38,7 @@ export type Session = Saved & {
   events: RunEvent[];
   doing?: string;
   startedAt?: number;
+  retry?: NodeJS.Timeout; // set while it waits for a rate limit to clear
   ask?: { command: string; why: string; answer: (yes: boolean) => void };
 };
 
@@ -66,7 +68,7 @@ export class Sessions {
   constructor(o: SessionsOptions) {
     this.o = o;
     if (!existsSync(o.home)) return;
-    for (const file of readdirSync(o.home).filter((f) => f.endsWith(".json")).sort()) {
+    for (const file of readdirSync(o.home).filter((f) => f.endsWith(".json"))) {
       const saved = JSON.parse(readFileSync(join(o.home, file), "utf8")) as Saved;
       if (saved.root !== o.root) continue;
       // Nothing runs while Tern is closed, so "running" here means it was killed.
@@ -74,6 +76,7 @@ export class Sessions {
       if (s.state === "running" || s.state === "queued") (s.state = "paused"), (s.note = "Tern was closed while this ran.");
       this.list.push(s);
     }
+    this.list.sort((a, b) => (a.created < b.created ? -1 : 1));
   }
 
   isLocal = (s: Session) => isLocal(s.choice.baseUrl);
@@ -99,7 +102,7 @@ export class Sessions {
     const title = task.trim().split("\n")[0].slice(0, 72);
     const words = title.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 28).replace(/^-+|-+$/g, "") || "task";
     const id = `${words}-${randomBytes(2).toString("hex")}`;
-    const s: Session = { id, root: this.o.root, title, task, choice, state: "queued", next: task, ms: 0, tokens: 0, added: 0, removed: 0, logs: [], events: [] };
+    const s: Session = { id, created: new Date().toISOString(), root: this.o.root, title, task, choice, state: "queued", next: task, ms: 0, tokens: 0, added: 0, removed: 0, logs: [], events: [] };
     this.list.push(s);
     this.save(s);
     this.pump();
@@ -109,6 +112,8 @@ export class Sessions {
   /** Tells a stopped session to go on, with a message or just from where it was. */
   resume(s: Session, message?: string) {
     if (s.state === "running" || s.state === "queued" || !this.canResume(s)) return;
+    clearTimeout(s.retry);
+    s.retry = undefined;
     s.next = message ?? (s.logs.length ? "Continue with the task." : s.next);
     s.note = undefined;
     s.state = "queued";
@@ -122,7 +127,10 @@ export class Sessions {
   }
 
   async pause(s: Session) {
-    if (s.state === "queued") {
+    if (s.retry) s.note = `Stopped at the rate limit for ${s.choice.model}.`;
+    if (s.state === "queued" || s.retry) {
+      clearTimeout(s.retry);
+      s.retry = undefined;
       s.state = "paused";
       this.save(s);
     }
@@ -133,7 +141,8 @@ export class Sessions {
 
   async accept(s: Session) {
     if (this.running.has(s.id) || !s.worktree) return;
-    await acceptWorktree(s.root, s.worktree, s.title);
+    await this.pause(s); // it may be waiting for a rate limit
+    await acceptWorktree(s.root, s.worktree, commitMessage(s));
     await this.cleanUp(s);
     s.state = "done";
     s.note = "Accepted: its work is on your branch as one commit.";
@@ -159,7 +168,7 @@ export class Sessions {
 
   /** Pauses everything, so it can go on the next time Tern opens. */
   async close() {
-    await Promise.all(this.list.filter((s) => s.state === "queued" || this.running.has(s.id)).map((s) => this.pause(s)));
+    await Promise.all(this.list.filter((s) => s.state === "queued" || s.retry || this.running.has(s.id)).map((s) => this.pause(s)));
   }
 
   private async cleanUp(s: Session) {
@@ -170,7 +179,7 @@ export class Sessions {
   private file = (s: Session) => join(this.o.home, `${s.id}.json`);
 
   private save(s: Session) {
-    const { events, doing, startedAt, ask, ...saved } = s;
+    const { events, doing, startedAt, ask, retry, ...saved } = s;
     mkdirSync(this.o.home, { recursive: true });
     writeAtomic(this.file(s), JSON.stringify(saved, null, 2));
     this.o.onChange?.();
@@ -246,6 +255,14 @@ export class Sessions {
     s.added = stat.added;
     s.removed = stat.removed;
     [s.state, s.note] = verdict(result, signal, stat.files, s.note);
+    const wait = !signal.aborted && /^rate limit: the provider asks to wait (\d+) s/.exec(result.error ?? "");
+    if (wait) {
+      const ms = Number(wait[1]) * 1000 + 2000;
+      const at = new Date(Date.now() + ms).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+      s.state = "paused";
+      s.note = `The rate limit for ${s.choice.model} is used up. This session continues by itself at ${at}, while Tern is open.`;
+      s.retry = setTimeout(() => this.resume(s), Math.min(ms, 2 ** 31 - 1));
+    }
   }
 
   /** A risky command waits for an answer, and the session shows as "needs you". */
@@ -273,8 +290,17 @@ export class Sessions {
 function verdict(r: RunResult, signal: AbortSignal, files: number, note?: string): [SessionState, string | undefined] {
   if (signal.aborted) return ["paused", note];
   if (r.status === "done") return files ? ["needs you", note] : ["done", "Finished without changing any file."];
-  if (r.error?.startsWith("rate limit")) return ["paused", r.error.split(" {")[0]]; // it can go on later
   return ["failed", r.error ?? `Stopped: ${r.status.replace("_", " ")}.`];
+}
+
+/** The task if it is short, else what the agent says it did, cut to a subject line with the rest below. */
+function commitMessage(s: Session): string {
+  const claim = s.events.findLast((e) => e.type === "claim" && e.claim.accepted);
+  const said = claim?.type === "claim" ? claim.claim.summary.trim() : "";
+  const text = (s.task.trim().length > 72 && said) || s.task.trim();
+  const first = text.split(/(?<=[.!?])\s|\n/)[0].replace(/\.$/, "");
+  const subject = first.length <= 72 ? first : first.slice(0, 73).replace(/[\s,;:]+\S*$/, "");
+  return subject === text.replace(/\.$/, "") ? subject : `${subject}\n\n${text}`;
 }
 
 const shown = (e: { type: string }) => ["reply", "tool", "claim", "guard"].includes(e.type);

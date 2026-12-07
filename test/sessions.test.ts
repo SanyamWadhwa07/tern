@@ -58,8 +58,8 @@ const settled = (s: Session) => until(() => !["queued", "running"].includes(s.st
 test("a session works in its own worktree; accepting it adds one commit to your branch", async () => {
   const root = repo();
   writeFileSync(join(root, "mine.txt"), "not committed\n");
-  const { sessions } = open(root, { m: [edit("two", "TWO"), done] });
-  const s = sessions.start("Shout two", groq("m"));
+  const { sessions } = open(root, { m: [edit("two", "TWO"), { calls: [{ name: "done", args: { summary: "Made line two loud. Nothing else changed." } }] }] });
+  const s = sessions.start("The second line of a.txt is not loud enough for people who read it aloud. Shout it.", groq("m"));
   await settled(s);
   assert.equal(s.state, "needs you");
   assert.deepEqual([s.added, s.removed], [1, 1]);
@@ -68,7 +68,7 @@ test("a session works in its own worktree; accepting it adds one commit to your 
   assert.equal(git(root, "status", "--porcelain"), "?? mine.txt"); // .tern/ is ignored
   await sessions.accept(s);
   assert.equal(readFileSync(join(root, "a.txt"), "utf8"), "one\nTWO\nthree\n");
-  assert.equal(git(root, "log", "--format=%s"), "Shout two\nstart");
+  assert.equal(git(root, "log", "--format=%s"), "Made line two loud\nstart");
   assert.equal(git(root, "branch", "--format=%(refname:short)"), "main");
   assert.ok(existsSync(join(root, "mine.txt")));
   assert.deepEqual([s.state, sessions.canResume(s)], ["done", false]);
@@ -119,12 +119,22 @@ test("a paused session goes on with its conversation, also after Tern was closed
   assert.deepEqual(again.models.m.requests[0].body.messages.slice(1).map((m: any) => m.content), ["Shout two", "And be quick."]);
 });
 
-test("a long rate limit pauses the session instead of failing it", async () => {
+test("a long rate limit pauses the session, and it continues by itself", async () => {
   const { sessions } = open(repo(), { m: [done] });
+  const connect = (sessions as any).o.connect;
   (sessions as any).o.connect = (c: Choice) => ({ llm: { ...c, fetch: async () => new Response('{"error":"daily"}', { status: 429, headers: { "retry-after": "1180" } }) } });
   const s = sessions.start("x", groq("m"));
   await settled(s);
-  assert.deepEqual([s.state, s.note], ["paused", "rate limit: the provider asks to wait 1180 s."]);
+  assert.equal(s.state, "paused");
+  assert.match(s.note!, /^The rate limit for m is used up\. This session continues by itself at \d\d:\d\d/);
+  const other = sessions.start("y", groq("m"));
+  await settled(other);
+  await sessions.pause(other); // what quitting does
+  assert.deepEqual([other.state, other.note, other.retry], ["paused", "Stopped at the rate limit for m.", undefined]);
+  (sessions as any).o.connect = connect;
+  (s.retry as any)._onTimeout(); // the time has come
+  await settled(s);
+  assert.equal(s.state, "done");
 });
 
 test("the control center by keyboard: a pasted task, a risky command refused, accept, quit", async () => {

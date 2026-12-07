@@ -70,6 +70,7 @@ test("edit writes new files, edits by anchor, and refuses protected paths", asyn
   assert.match(await runTool(call("edit", { path: "app.txt", start: two, text: "x" }), ctx), /^error: line 2 changed since you read it/);
 
   assert.match(await runTool(call("edit", { path: "tests/check.cjs", text: "" }), ctx), /^error: tests\/check.cjs is protected/);
+  assert.equal(await runTool(call("edit", { path: "", text: "x" }), ctx), "error: . is a directory. Give the path of a file.");
   assert.equal(readFileSync(join(ctx.cwd, "tests", "check.cjs"), "utf8"), "process.exit(0)\n");
 });
 

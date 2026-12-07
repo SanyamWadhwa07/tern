@@ -69,6 +69,7 @@ function edit(ctx: ToolContext, a: Record<string, unknown>): string {
   const path = String(a.path);
   const file = locate(ctx.cwd, path);
   if (ctx.guard.isProtected(file)) return ctx.onEdit?.("refused"), `error: ${path} is protected and read-only. Fix the code, not the tests or checks.`;
+  if (statSync(file, { throwIfNoEntry: false })?.isDirectory()) return ctx.onEdit?.("refused"), `error: ${path || "."} is a directory. Give the path of a file.`;
   const current = existsSync(file) ? readFileSync(file, "utf8") : null;
   const r = !a.old && a.new && mayWriteWhole(ctx, file, current) ? wholeFile.apply(current, { text: a.new }) : s.apply(current, a);
   if (!r.ok) {
