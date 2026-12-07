@@ -104,7 +104,7 @@ export class Llm {
       let idle: NodeJS.Timeout | undefined;
       const touch = () => {
         clearTimeout(idle);
-        idle = setTimeout(() => ctrl.abort(new Error(`model sent nothing for ${c.idleMs ?? 120_000} ms`)), c.idleMs ?? 120_000);
+        idle = setTimeout(() => ctrl.abort(new Error(`model sent nothing for ${(c.idleMs ?? 120_000) / 1000} s`)), c.idleMs ?? 120_000);
       };
       try {
         touch();

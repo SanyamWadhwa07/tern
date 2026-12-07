@@ -73,7 +73,7 @@ test("a stalled stream is aborted after the idle limit", async () => {
         },
       }),
     )) as unknown as typeof fetch;
-  await assert.rejects(llm(stalled, { idleMs: 50, retries: 0 }).chat([], []), /sent nothing for 50 ms/);
+  await assert.rejects(llm(stalled, { idleMs: 50, retries: 0 }).chat([], []), /sent nothing for 0\.05 s/);
 });
 
 test("SSE lines split across reads are joined before parsing", async () => {
