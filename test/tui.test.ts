@@ -36,7 +36,7 @@ const session = (id: string, more: Partial<SessionView>): SessionView => ({ id, 
 const state: View = {
   selected: "login",
   limits: ["GPU free"],
-  input: "",
+  scroll: 0,
   tick: 0,
   sessions: [
     session("login", { doing: "running npm test", events: [tool("read", { path: "a.js" }, "x\ny"), tool("edit", { path: "a.js" }, "error: old was not found"), tool("bash", { command: "npm test" }, "exit 0\nok")] }),

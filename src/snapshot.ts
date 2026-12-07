@@ -48,7 +48,7 @@ export function writeAtomic(file: string, data: string | Buffer) {
   }
 }
 
-const alive = (pid: number) => {
+export const alive = (pid: number) => {
   try {
     return process.kill(pid, 0);
   } catch (e) {

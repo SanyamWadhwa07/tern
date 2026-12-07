@@ -16,17 +16,20 @@ import { doctorLines, liveCheck } from "./doctor.ts";
 import { STRATEGIES } from "./edit/strategy.ts";
 import { Llm, type Message } from "./llm.ts";
 import { defaultSapwood, hasSapwood, recallSapwood, reportSapwood } from "./memory.ts";
+import { repoRoot } from "./orchestrator/worktree.ts";
 import { configPath, findProvider, isLocal, keyFor, listModels, loadConfig, mask, PROVIDERS, saveConfig } from "./providers.ts";
 import { pastRuns, reportLines, runsHome } from "./report.ts";
 import { runLog } from "./runlog.ts";
 import { Snapshot } from "./snapshot.ts";
 import { reviewLines, rollbackLines, Ui } from "./ui.ts";
+import { controlCenter } from "./tui/app.ts";
 
 const VERSION = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version as string;
 
 const USAGE = `Usage: tern [options] ["task"]      (from the repo: npm run tern -- ...)
 
-With a task, Tern works on it and exits. Without one, it opens an interactive session.
+With a task, Tern works on it and exits. Without one, in a git repo, it opens the control center:
+several sessions at once, each in its own worktree.
 
   --provider <id>    ${PROVIDERS.map((p) => p.id).join(", ")} (default: your saved choice, else local)
   --model <id>       model at that provider (or TERN_MODEL); local servers report their own
@@ -47,6 +50,7 @@ With a task, Tern works on it and exits. Without one, it opens an interactive se
   --log-dir <dir>    where run logs go (default ~/.tern/runs/<time>)
   --record <file>    also save the session as an asciicast, for demos
 
+  tern chat                 one conversation, working in this folder directly
   tern key [provider]       save an API key, typed hidden (or list which are set)
   tern models               list the models your provider serves
   tern use <provider> [m]   make a provider and model the default
@@ -188,7 +192,8 @@ if (positionals[0] === "models") {
   process.exit(0);
 }
 
-const fromFile = v["task-file"] ? readFileSync(v["task-file"], "utf8") : positionals.join(" ");
+const chat = positionals.length === 1 && positionals[0] === "chat";
+const fromFile = v["task-file"] ? readFileSync(v["task-file"], "utf8") : chat ? "" : positionals.join(" ");
 const interactive = !fromFile.trim() && process.stdin.isTTY && process.stderr.isTTY;
 if (!fromFile.trim() && !interactive) fail(`No task given.\n\n${USAGE}`);
 if (!apiKey && !isLocal(baseUrl)) fail(`No API key for ${where}: set ${provider?.keyEnv[0] ?? "TERN_API_KEY"} or run \`tern key ${provider?.id ?? "<provider>"}\`.`);
@@ -226,6 +231,40 @@ const cwd = resolve(v.cwd ?? ".");
 const ui = new Ui(process.stderr, { record: v.record });
 const llm = new Llm({ baseUrl, model, apiKey, api: provider?.api, replayReasoning: provider?.replayReasoning });
 process.env.SAPWOOD_HARNESS = "tern"; // notes the agent saves through bash are attributed to tern
+
+// ------------------------------------------------------------------ several sessions
+
+const root = interactive && !chat ? await repoRoot(cwd) : undefined;
+if (root) {
+  const here = { provider: provider?.id, baseUrl, model };
+  await controlCenter({
+    root,
+    version: VERSION,
+    choice: here,
+    theme: config.theme,
+    // "groq/openai/gpt-oss-120b" names a provider and its model; any other text is a model of the current one.
+    pick(spec) {
+      const p = findProvider(spec.split("/")[0]);
+      if (!p) return { ...here, model: spec };
+      if (!keyFor(p, config) && !isLocal(p.baseUrl)) throw new Error(`No API key for ${p.name}. Quit and run: tern key ${p.id}`);
+      const m = spec.slice(p.id.length + 1);
+      if (!m) throw new Error(`Name a model too, like @${p.id}/<model>. tern models --provider ${p.id} lists them.`);
+      return { provider: p.id, baseUrl: p.baseUrl, model: m };
+    },
+    connect(c) {
+      const p = c.provider ? findProvider(c.provider) : undefined;
+      return {
+        llm: { baseUrl: c.baseUrl, model: c.model, apiKey: p ? keyFor(p, config) : process.env.TERN_API_KEY, api: p?.api, replayReasoning: p?.replayReasoning },
+        contextLimit: positive("--context-limit", v["context-limit"]) ?? p?.contextLimit,
+      };
+    },
+    run: { checks: v.check, protect: v.protect, maxTurns, timeLimitMs, tokenLimit, edit, selfCheck: !v["no-self-check"] },
+    confirm: !v.yes,
+    recall: memoryOn ? (task, dir, first) => recallSapwood(defaultSapwood(), task, dir, sessionId, first) : undefined,
+    saveTheme: (theme) => saveConfig({ ...loadConfig(), theme }),
+  }).catch((e: Error) => fail(e.message));
+  process.exit(0);
+}
 
 // ------------------------------------------------------------------ one task
 

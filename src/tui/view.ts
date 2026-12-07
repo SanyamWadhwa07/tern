@@ -3,26 +3,37 @@
 // Every session has a flight path, one mark per action: · read, + edit, $ command, x failed, with the
 // tern at its head while it runs. The log uses the same marks, so the path is the log in short.
 import type { RunEvent } from "../agent.ts";
+import type { SessionState } from "../orchestrator/sessions.ts";
 import { resultLines, summarize, WINGS } from "../ui.ts";
 import { fit, spread, width, wrap } from "./screen.ts";
 import type { Theme } from "./themes.ts";
 
-export type SessionState = "queued" | "running" | "paused" | "needs you" | "done" | "failed";
 export type SessionView = {
   id: string;
   parent?: string; // the lead session, for a subagent
   title: string;
   state: SessionState;
   model: string;
-  branch: string;
+  branch?: string; // gone once the work is accepted
   seconds: number;
   tokens: number;
   doing?: string; // "thinking", or the command that runs now
+  note?: string; // why it stopped, or what to know
+  ask?: { command: string; why: string }; // a risky command that waits for an answer
   added: number;
   removed: number;
   events: RunEvent[];
 };
-export type View = { sessions: SessionView[]; selected: string; limits: string[]; input: string; tick: number };
+export type View = {
+  sessions: SessionView[];
+  selected: string;
+  limits: string[];
+  input?: { label: string; text: string }; // the prompt, while typing
+  message?: string; // shown in the prompt's place
+  diff?: string[]; // shown instead of the log
+  scroll: number; // rows up from the end of the log, or down from the start of a diff
+  tick: number;
+};
 
 const MARKS: Record<string, string> = { read: "·", edit: "+", bash: "$" };
 const failed = (result: string) => /^(?:error:|exit (?!0\b)|timed out)/.test(result);
@@ -53,12 +64,15 @@ function status(s: SessionView, t: Theme): string {
 const clock = (s: number) => (s < 60 ? `${Math.floor(s)}s` : `${Math.floor(s / 60)}m ${String(Math.floor(s % 60)).padStart(2, "0")}s`);
 const changes = (s: SessionView, t: Theme) => (s.added || s.removed ? `${t.c.sea(`+${s.added}`)} ${t.c.coral(`−${s.removed}`)}` : "");
 
-function list(v: View, cells: number, t: Theme): string[] {
+/** The sessions, scrolled down just enough to show the open one. */
+function list(v: View, cells: number, height: number, t: Theme): string[] {
   const rows: string[] = [];
+  let at = 0;
   const add = (s: SessionView, row: string) => {
     const on = s.id === v.selected;
     const full = `${on ? t.c.amber("▌") : " "}${fit(row, cells - 2)} `;
     rows.push(on ? t.picked(full) : full);
+    if (on) at = rows.length - 1;
   };
   for (const s of v.sessions.filter((x) => !x.parent)) {
     const inner = cells - 2;
@@ -71,7 +85,7 @@ function list(v: View, cells: number, t: Theme): string[] {
     children.forEach((k, i) => add(k, spread(`${t.c.deep(i === children.length - 1 ? " ╰─ " : " ├─ ")}${k.title}`, ` ${status(k, t)}`, inner)));
     rows.push(" ".repeat(cells));
   }
-  return rows;
+  return rows.slice(Math.max(0, at - height + 1));
 }
 
 /** A session's log: what the model said, what it did, and how that went. */
@@ -99,6 +113,26 @@ export function logLines(events: RunEvent[], cells: number, t: Theme): string[] 
   return out.filter((l, i) => l !== "" || (i > 0 && out[i - 1] !== ""));
 }
 
+/** The keys that do something for this session, in the order shown. */
+export function keysFor(s: SessionView | undefined): [key: string, what: string][] {
+  const open: [string, string][] = [["↑↓", "switch"], ["n", "new"]];
+  if (s?.ask) open.push(["y", "run it"], ["x", "do not run it"]);
+  else if (s) {
+    const going = s.state === "running" || s.state === "queued";
+    if (going) open.push(["p", "pause"]);
+    else if (s.branch) {
+      if (s.added || s.removed) open.push(["a", "accept"]);
+      if (s.state === "paused" || s.state === "failed") open.push(["p", "continue"]);
+      open.push(["r", "reply"]);
+    } else if (s.state === "paused" || s.state === "failed") open.push(["p", "start"]);
+    if (s.branch) open.push(["d", "diff"]);
+    open.push(["x", s.branch || going ? "discard" : "remove"]);
+  }
+  return [...open, ["c", "colours"], ["q", "quit"]];
+}
+
+const diffColour = (l: string, t: Theme) => (/^(?:diff|index|---|\+\+\+|new file|deleted file|similarity|rename)/.test(l) ? t.c.dim(l) : l.startsWith("+") ? t.c.sea(l) : l.startsWith("-") ? t.c.coral(l) : l.startsWith("@@") ? t.c.amber(l) : l);
+
 export function view(v: View, cols: number, rows: number, t: Theme): string[] {
   const { c } = t;
   const s = v.sessions.find((x) => x.id === v.selected);
@@ -109,21 +143,36 @@ export function view(v: View, cols: number, rows: number, t: Theme): string[] {
   const right: string[] = [];
   if (s) {
     right.push(spread(c.bold(s.title), `  ${c.dim(s.model)}`, main));
-    right.push(spread(c.dim(`${s.branch}  ${clock(s.seconds)}  ${s.tokens.toLocaleString("en")} tokens`), changes(s, t), main), "");
-    const now = s.state === "running" ? ["", `${c.amber(WINGS[v.tick % WINGS.length])} ${c.dim(s.doing ?? "thinking")}`] : s.state === "needs you" ? ["", `${c.amber(c.bold("Keep these changes?"))}  ${c.bold("a")} accept  ${c.bold("r")} roll back  ${c.bold("d")} full diff`] : [];
-    const room = body - right.length - now.length;
-    right.push(...logLines(s.events, main, t).slice(-room), ...now);
-  } else right.push("", c.dim("No sessions yet. Describe a task below and press Enter."));
+    right.push(spread(c.dim(`${s.branch ? `${s.branch}  ` : ""}${clock(s.seconds)}  ${s.tokens.toLocaleString("en")} tokens`), changes(s, t), main), "");
+    const end: string[] = [];
+    if (s.note) end.push("", ...wrap(s.note, main).map((l) => (s.state === "failed" ? c.coral(l) : c.dim(l))));
+    if (s.ask) end.push("", c.amber(c.bold(`Run this command? It ${s.ask.why}.`)), `${c.amber("$")} ${s.ask.command}`);
+    else if (s.state === "running") end.push("", `${c.amber(WINGS[v.tick % WINGS.length])} ${c.dim(s.doing ?? "thinking")}`);
+    else if (s.state === "needs you") end.push("", c.amber(c.bold("Finished. Accept the changes, or reply to ask for more.")));
+    const room = Math.max(0, body - right.length - (v.diff ? 0 : end.length));
+    if (v.diff) right.push(...v.diff.slice(v.scroll, v.scroll + room).map((l) => diffColour(l.replace(/\t/g, "  "), t)));
+    else {
+      const log = logLines(s.events, main, t);
+      const to = Math.max(Math.min(room, log.length), log.length - v.scroll);
+      right.push(...log.slice(Math.max(0, to - room), to), ...end);
+    }
+  } else right.push("", "No sessions yet.", "", c.dim("Type a task below and press Enter. Each task gets its own copy of the repo, so"), c.dim("you can start several. @groq/<model> before a task picks another model."));
 
-  const left = side ? list(v, side, t) : [];
+  const left = side ? list(v, side, body, t) : [];
   const rule = (joint: string) => c.deep(side ? "─".repeat(side) + joint + "─".repeat(cols - side - 1) : "─".repeat(cols));
-  const keys = [["↑↓", "switch"], ["n", "new"], ["p", "pause"], ["x", "cancel"], ["d", "diff"], ["q", "quit"]].map(([k, what]) => `${c.bold(k)} ${c.dim(what)}`).join("   ");
+  const keys: [string, string][] = v.input ? [["enter", "send"], ["esc", "back"]] : v.diff ? [["↑↓", "scroll"], ["d", "back to the log"]] : keysFor(s);
+  // While typing, the end of the text stays in view.
+  const typed = () => {
+    let text = v.input!.text;
+    while (width(text) > cols - width(v.input!.label) - 6) text = text.slice(1);
+    return `${c.dim(v.input!.label)} ${text}${c.amber("▏")}`;
+  };
   return [
     spread(` ${c.amber("\\v/")} ${c.bold("tern")}`, `${c.dim(v.limits.join("    "))} `, cols),
     rule("┬"),
     ...Array.from({ length: body }, (_, i) => (side ? fit(left[i] ?? "", side) + c.deep("│") + " " : " ") + fit(right[i] ?? "", main) + " "),
     rule("┴"),
-    fit(` ${c.amber("›")} ${v.input ? `${v.input}${c.amber("▏")}` : c.dim("describe a task to start a session")}`, cols),
-    fit(` ${keys}`, cols),
+    fit(` ${c.amber("›")} ${v.input ? typed() : v.message ? c.amber(v.message) : ""}`, cols),
+    fit(` ${keys.map(([k, what]) => `${c.bold(k)} ${c.dim(what)}`).join("   ")}`, cols),
   ];
 }

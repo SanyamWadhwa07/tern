@@ -70,11 +70,11 @@ export class Screen {
   }
 
   start() {
-    this.out.write("\x1b[?1049h\x1b[?25l\x1b[?7l"); // second screen, no cursor, no line wrap
+    this.out.write("\x1b[?1049h\x1b[?25l\x1b[?7l\x1b[?2004h"); // second screen, no cursor, no line wrap, pastes marked as such
   }
 
   stop() {
-    this.out.write(`\x1b[0m\x1b]111\x07\x1b[?7h\x1b[?25h\x1b[?1049l`);
+    this.out.write(`\x1b[0m\x1b]111\x07\x1b[?2004l\x1b[?7h\x1b[?25h\x1b[?1049l`);
   }
 
   /** Draw everything again: after a resize or a theme change. */

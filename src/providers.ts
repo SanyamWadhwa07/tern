@@ -20,7 +20,7 @@ export const PROVIDERS: Provider[] = [
   { id: "anthropic", name: "Claude API", baseUrl: "https://api.anthropic.com/v1", keyEnv: ["ANTHROPIC_API_KEY"], keysAt: "https://platform.claude.com/settings/keys", api: "anthropic" },
 ];
 
-export type Config = { provider?: string; model?: string; keys?: Record<string, string>; verified?: Record<string, { model: string; at: string }> };
+export type Config = { provider?: string; model?: string; theme?: string; keys?: Record<string, string>; verified?: Record<string, { model: string; at: string }> };
 
 export const configPath = () => process.env.TERN_CONFIG || join(homedir(), ".tern", "config.json");
 

@@ -36,7 +36,7 @@ const parser: RunEvent[] = [read("src/csv.ts", 120), ok("npm test"), edit("src/c
 const session = (id: string, title: string, state: SessionView["state"], events: RunEvent[], more: Partial<SessionView> = {}): SessionView => ({ id, title, state, events, model: "qwen3.8-27b on Groq", branch: `tern/${id}`, seconds: 252, tokens: 31_480, added: 0, removed: 0, ...more });
 const state: View = {
   selected: "login",
-  input: "",
+  scroll: 0,
   tick: 0,
   limits: ["Groq 212 of 1,000 requests today", "GPU free"],
   sessions: [

@@ -31,6 +31,7 @@ export type LlmConfig = {
   retries?: number; // for 429, 5xx and network errors before any byte arrives
   maxWaitMs?: number; // longest wait a rate limit may ask for, default 90 s; a longer one fails the request
   backoffMs?: number; // first retry wait; each next one is 4 times longer
+  onHeaders?: (h: Headers) => void; // each response's headers, which say what is left of a rate limit
   fetch?: typeof fetch; // tests pass a scripted model here
 };
 
@@ -115,6 +116,7 @@ export class Llm {
           await backoff(attempt);
           continue;
         }
+        c.onHeaders?.(res.headers);
         if (!res.ok) {
           const text = await res.text().catch(() => "");
           const failed = res.status === 400 ? parseJson(text) : undefined;
