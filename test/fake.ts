@@ -7,7 +7,7 @@ import type { Message } from "../src/llm.ts";
 
 export type FakeCall = { name: string; args: object | string };
 export type Turn = { text?: string; calls?: FakeCall[]; usage?: { prompt: number; completion: number; cost?: number } };
-export type Step = Turn | { status: number; body?: string } | { networkError: true } | ((messages: Message[]) => Turn);
+export type Step = Turn | { status: number; body?: string } | { networkError: true } | { streamError: object } | ((messages: Message[]) => Turn);
 
 export type Recorded = { url: string; headers: Record<string, string>; body: any };
 
@@ -48,6 +48,7 @@ export function scriptedModel(steps: Step[]) {
     const step = steps[Math.min(requests.length - 1, steps.length - 1)];
     if ("networkError" in step) throw new TypeError("fetch failed");
     if ("status" in step) return new Response(step.body ?? "", { status: step.status });
+    if ("streamError" in step) return new Response(sse([{ choices: [{ delta: { role: "assistant", content: null } }] }, { error: step.streamError }]));
     let turn: Turn;
     try {
       turn = typeof step === "function" ? step(body.messages) : step;

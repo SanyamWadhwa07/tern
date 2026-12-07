@@ -1,6 +1,20 @@
 // OpenAI-compatible /chat/completions: local servers, Groq, Gemini, NVIDIA, OpenRouter and DeepSeek.
 // Tern's own message format is this one, so messages go out almost as they are.
 import type { Adapter, Usage } from "../llm.ts";
+import type { RawCall } from "../repair.ts";
+
+/** Groq checks tool calls against the schema itself and fails the request when one does not match. */
+export const callRejected = (error: any): boolean =>
+  error?.code === "tool_use_failed" || /^tool call validation failed/i.test(error?.message ?? "");
+
+/** The call as the model wrote it, so the repair layer can read it like any other. */
+function rejectedCall(generation: string): { text: string; calls: RawCall[] } {
+  try {
+    const { name, arguments: args } = JSON.parse(generation);
+    if (typeof name === "string") return { text: "", calls: [{ name, arguments: typeof args === "string" ? args : JSON.stringify(args ?? {}) }] };
+  } catch {}
+  return { text: generation, calls: [] };
+}
 
 export const chat: Adapter = {
   path: "/chat/completions",
@@ -30,6 +44,11 @@ export const chat: Adapter = {
     // Fragments arrive keyed by index (OpenAI, vLLM, llama.cpp) or as whole calls with no index (Gemini).
     const parts = new Map<number | string, { id: string; name: string; arguments: string }>();
     for await (const chunk of events) {
+      if (callRejected(chunk.error)) {
+        const { message: rejected, failed_generation } = chunk.error;
+        const sent = failed_generation ? rejectedCall(failed_generation) : { text, calls: [...parts.values()] };
+        return { ...sent, usage, finish: "rejected", rejected, ...(c.replayReasoning ? { reasoning_content: reasoning } : {}) };
+      }
       if (chunk.error) throw new Error(`model error: ${chunk.error.message ?? JSON.stringify(chunk.error)}`);
       if (chunk.usage) {
         usage.prompt = chunk.usage.prompt_tokens ?? usage.prompt;

@@ -2,7 +2,7 @@
 // for a stalled stream; an adapter in api/ speaks the provider's format. Every adapter returns the
 // same thing: the reply's text, its raw tool calls (the repair layer reads them next) and the usage.
 import { anthropic } from "./api/anthropic.ts";
-import { chat } from "./api/chat.ts";
+import { callRejected, chat } from "./api/chat.ts";
 import { responses } from "./api/responses.ts";
 import type { RawCall } from "./repair.ts";
 
@@ -16,7 +16,7 @@ export type Message =
   | { role: "tool"; tool_call_id: string; content: string };
 
 export type Usage = { prompt: number; completion: number; cost?: number };
-export type Reply = { text: string; calls: RawCall[]; usage: Usage; finish?: string; native?: Native; reasoning_content?: string };
+export type Reply = { text: string; calls: RawCall[]; usage: Usage; finish?: string; native?: Native; reasoning_content?: string; rejected?: string };
 
 export type Api = "chat" | "anthropic" | "responses";
 export type LlmConfig = {
@@ -63,6 +63,16 @@ export async function* sseData(body: AsyncIterable<Uint8Array>, touch?: () => vo
   }
 }
 
+async function* events(...list: any[]): AsyncGenerator<any> {
+  yield* list;
+}
+
+function parseJson(text: string): any {
+  try {
+    return JSON.parse(text);
+  } catch {}
+}
+
 export class Llm {
   readonly config: LlmConfig;
   constructor(config: LlmConfig) {
@@ -106,7 +116,10 @@ export class Llm {
           continue;
         }
         if (!res.ok) {
-          const detail = (await res.text().catch(() => "")).slice(0, 500);
+          const text = await res.text().catch(() => "");
+          const failed = res.status === 400 ? parseJson(text) : undefined;
+          if (callRejected(failed?.error)) return await adapter.read(events(failed), c, onText);
+          const detail = text.slice(0, 500);
           // A free tier's per-minute limit says how long to wait. That is not a failure, so it has its own count.
           const after = res.status === 429 && res.headers.has("retry-after") ? Number(res.headers.get("retry-after")) * 1000 : NaN;
           if (after >= 0 && after <= (c.maxWaitMs ?? 90_000) && waits++ < 10) {

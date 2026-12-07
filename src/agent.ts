@@ -172,7 +172,7 @@ export async function run(o: RunOptions): Promise<RunResult> {
 
     const kept = { ...(reply.native && { native: reply.native }), ...(reply.reasoning_content !== undefined && { reasoning_content: reply.reasoning_content }) };
     if (!r.calls.length && !r.bad.length) {
-      messages.push({ role: "assistant", content: reply.text, ...kept }, { role: "user", content: NUDGE });
+      messages.push({ role: "assistant", content: reply.text, ...kept }, { role: "user", content: reply.rejected ? `The provider rejected your tool call: ${reply.rejected}. Call the tool again with valid arguments.` : NUDGE });
       continue;
     }
     // The history keeps the repaired form of each call, so the model sees well-formed examples.

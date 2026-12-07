@@ -106,6 +106,29 @@ test("a call that cannot be repaired is answered with an error and the run goes 
   assert.equal(r.claims[0].verified, false);
 });
 
+test("a call the provider rejects is repaired or answered, and the run goes on", async () => {
+  // The error Groq sent on 7 Dec 2026, inside the stream and as an HTTP 400.
+  const error = (call?: object) => ({
+    message: "Tool call validation failed: parameters for tool read did not match schema: errors: [missing properties: 'path']",
+    type: "invalid_request_error",
+    code: "tool_use_failed",
+    ...(call && { failed_generation: JSON.stringify(call) }),
+  });
+  const m = model([
+    { streamError: error({ name: "read", arguments: { file: "math.cjs" } }) },
+    { status: 400, body: JSON.stringify({ error: error({ name: "read", arguments: {} }) }) },
+    { streamError: error() },
+    { calls: [{ name: "done", args: {} }] },
+  ]);
+  const r = await run({ llm: m.llm, task: "x", cwd: toyTask(), selfCheck: false });
+  assert.equal(r.status, "done");
+  const seen = m.requests.map((q) => q.body.messages.at(-1).content as string);
+  assert.match(seen[1], /return a - b/); // file was read as path
+  assert.equal(seen[2], 'error: missing "path". read takes path, offset, limit.');
+  assert.match(seen[3], /^The provider rejected your tool call: .*missing properties: 'path'/);
+  assert.equal(r.badCalls, 1);
+});
+
 test("a model that keeps failing ends the run with status error", async () => {
   const m = model([{ status: 401, body: "no key" }]);
   const r = await run({ llm: m.llm, task: "t", cwd: toyTask() });
