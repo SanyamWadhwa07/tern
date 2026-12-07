@@ -184,7 +184,7 @@ had nothing to send back. The run was stopped early, at 23 of 36. Details:
 
 ## Next
 
-1. **0.3, the control center:** try it on two providers at once, then release it.
+1. **0.3, the control center:** tried with three sessions on two providers (Groq and NVIDIA); next, the release.
 2. **0.4, measured profiles:** which edit format suits which model, if a first check shows it matters.
 3. **0.5, subagents:** a lead session that hands out sub-tasks, measured against a single agent.
 
