@@ -6,6 +6,28 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- The control center: `tern` without a task, in a git repo, runs several sessions at once on one screen.
+  Each works in its own git worktree on its own branch. Review the diff, then accept it as one commit on
+  your branch, or discard it (the changes are kept as a patch file).
+- A queue that respects limits: one session at a time on a local model and on each Groq model, three on
+  other providers.
+- A session that hits a long rate limit waits and continues by itself while Tern is open. Quitting pauses
+  every session, and they can continue the next time.
+- Four colour themes. Sea glass is the default, and `c` switches.
+
+### Changed
+
+- The single conversation in the current folder is now `tern chat`. It is still what opens outside a git
+  repo.
+
+### Fixed
+
+- Qwen edit calls that mix XML and JSON are read.
+- A path like `/src/a.js` means the workspace, reading past the end of a file says so, and editing a
+  directory gives a clear error.
+
 ## [0.2.0] - 2026-12-07
 
 ### Added

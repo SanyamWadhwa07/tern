@@ -26,8 +26,8 @@ and "done" taken on the model's word.
 Tern is a harness for those models, and it reports what each part is worth when measured, including
 the parts that turned out to add nothing (see [Results](#results)).
 
-**Status:** version 0.2.0 is released ([changes](CHANGELOG.md)). Next is 0.3: several sessions at once,
-each in its own git worktree.
+**Status:** version 0.2.0 is released ([changes](CHANGELOG.md)). The [control center](#several-sessions-at-once)
+is on `main` and will be 0.3.
 
 ## Run it
 
@@ -60,6 +60,33 @@ npm run tern -- --provider groq --model <model> "..."
 
 `deepseek`, `openai` and `anthropic` are tested offline only, against the event formats in the providers'
 docs. Any other OpenAI-compatible server works with `--base-url`.
+
+### Several sessions at once
+
+Without a task, in a git repo, Tern opens a full-screen control center:
+
+```bash
+npm run tern -- --cwd <your repo>
+```
+
+Type a task and press Enter, then `n` for the next one. `@groq/<model> <task>` picks another model for that
+session. Every session works in its own git worktree (under `.tern/` in your repo, which git is told to
+ignore) on its own branch, so sessions do not edit the same files. Sessions start from your last commit.
+
+| Key | What it does |
+|---|---|
+| `d` | show the session's diff |
+| `a` | accept: its work becomes one commit on your current branch |
+| `r` | reply, to ask for changes |
+| `p` | pause or continue |
+| `x` twice | discard; the changes are kept as a patch file in `~/.tern/sessions` |
+| `c`, `q` | switch colours, quit (sessions are paused and can continue next time) |
+
+One session runs at a time on a local model and on each Groq model, and up to three on other providers; the
+rest wait in a queue. A session that hits a long rate limit continues by itself when the limit clears, while
+Tern is open. `tern chat` opens a single conversation that works in the folder directly.
+
+### Logs
 
 Each run writes its log to `~/.tern/runs/<time>` (or `--log-dir`) in a training-ready format:
 every reply with the model's raw output next to the repaired calls, every tool result, every
@@ -151,15 +178,15 @@ had nothing to send back. The run was stopped early, at 23 of 36. Details:
   again after a trim while the full outputs stay in the log
 - one regression test for each of the 8 bugs an independent review found (interrupts, checks
   that write into test folders, background servers, split UTF-8 output, and others)
+- sessions: the queue, pause and continue, accept and discard on a real git repo, and the control center
+  driven by keyboard
 - the prompt budget, and the CLI's refusal to start without a task, a model or a key
 
 ## Next
 
-1. **0.2, a reliable agent:** a run's edits shown as one diff to accept or roll back, native Claude and
-   OpenAI adapters, and a report for every task.
-2. **0.3, a control center:** several sessions at once in one terminal, each in its own git worktree.
-3. **0.4, measured profiles:** which edit format suits which model, if a first check shows it matters.
-4. **0.5, subagents:** a lead session that hands out sub-tasks, measured against a single agent.
+1. **0.3, the control center:** try it on two providers at once, then release it.
+2. **0.4, measured profiles:** which edit format suits which model, if a first check shows it matters.
+3. **0.5, subagents:** a lead session that hands out sub-tasks, measured against a single agent.
 
 ## Name
 
