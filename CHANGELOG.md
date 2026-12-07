@@ -6,6 +6,13 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-07
+
+### Fixed
+
+- Accepting a session in the instant it finished did nothing, but said "Accepted". Accept now works as
+  soon as a session shows as finished, and gives an error when there is nothing to accept.
+
 ## [0.3.0] - 2026-12-07
 
 ### Added

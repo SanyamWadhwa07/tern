@@ -142,7 +142,8 @@ export class Sessions {
   }
 
   async accept(s: Session, message = suggestedMessage(s)) {
-    if (this.running.has(s.id) || !s.worktree) return;
+    if (this.running.has(s.id)) throw new Error("This session is still running.");
+    if (!s.worktree) throw new Error("This session has no changes to accept.");
     await this.pause(s); // it may be waiting for a rate limit
     await acceptWorktree(s.root, s.worktree, message);
     await this.cleanUp(s);
@@ -257,8 +258,10 @@ export class Sessions {
     const stat = await worktreeStat(s.worktree);
     s.added = stat.added;
     s.removed = stat.removed;
+    const unchanged = before !== undefined && before === (await worktreeDiff(s.worktree));
+    // No awaits from here on: a finished state must not be seen while the session still counts as running.
     [s.state, s.note] = verdict(result, signal, stat.files, s.note);
-    if (s.state === "needs you" && before === (await worktreeDiff(s.worktree))) s.note = "It changed nothing after your reply.";
+    if (s.state === "needs you" && unchanged) s.note = "It changed nothing after your reply.";
     const wait = !signal.aborted && /^rate limit: the provider asks to wait (\d+) s/.exec(result.error ?? "");
     if (wait) {
       const ms = Number(wait[1]) * 1000 + 2000;

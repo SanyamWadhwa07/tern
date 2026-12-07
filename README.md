@@ -26,7 +26,7 @@ and "done" taken on the model's word.
 Tern is a harness for those models, and it reports what each part is worth when measured, including
 the parts that turned out to add nothing (see [Results](#results)).
 
-**Status:** version 0.3.0 is released ([changes](CHANGELOG.md)), with a [control center](#several-sessions-at-once)
+**Status:** version 0.3.1 is released ([changes](CHANGELOG.md)), with a [control center](#several-sessions-at-once)
 for several sessions at once. Next is 0.4: measured profiles for each model.
 
 ## Run it

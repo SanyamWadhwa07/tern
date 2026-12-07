@@ -75,6 +75,17 @@ test("a session works in its own worktree; accepting it adds one commit to your 
   assert.deepEqual([s.state, sessions.canResume(s)], ["done", false]);
 });
 
+test("a session can be accepted as soon as it shows as finished, and not before", async () => {
+  const root = repo();
+  const { sessions } = open(root, { m: [edit("two", "TWO"), done] });
+  const s = sessions.start("Shout two", groq("m"));
+  await assert.rejects(sessions.accept(s), /still running/);
+  while (s.state !== "needs you") await new Promise((r) => setImmediate(r));
+  await sessions.accept(s);
+  assert.equal(git(root, "log", "--format=%s"), "Shout two\nstart");
+  await assert.rejects(sessions.accept(s), /no changes to accept/);
+});
+
 test("a session that changes nothing after a reply says so", async () => {
   const { sessions } = open(repo(), { m: [edit("two", "TWO"), done, done] });
   const s = sessions.start("Shout two", groq("m"));
