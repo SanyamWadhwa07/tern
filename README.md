@@ -23,15 +23,11 @@ Coding agents are built and tuned for frontier models. Open-weight models of 35B
 points to the harness itself: long system prompts, tool calls in a format the model fumbles, edits
 that need old text retyped exactly, and "done" taken on the model's word.
 
-Tern's goal is to beat the best published Terminal-Bench 2.0 score for that size class, **24.6%**
-(little-coder with Qwen3.6-35B-A3B, [confirmed here](docs/BASELINES.md)), and to report two numbers
-no leaderboard shows: **cost per solved task** and **false-done rate**, the share of runs where the
-agent says it finished but the hidden tests fail.
+Tern is a harness for those models, and it reports what each part is worth when measured, including
+the parts that turned out to add nothing (see [Results](#results)).
 
-**Status:** version 0.1.0. All six planned parts of the harness are built: the small core, call
-repair, anchored edits, the verify gate, the budget guard and the scratchpad. Each is tested end to
-end offline, against a scripted model, in `npm test`. The Terminal-Bench goal is not met: a first try on
-a 4 GB laptop GPU ran out of time on every task (see [Results](#results)).
+**Status:** version 0.1.0 is released. Version 0.2 is in progress: three ways to edit a file behind one
+interface, rollback of a run's edits, and more providers.
 
 ## Run it
 
@@ -39,7 +35,7 @@ Needs Node.js 22.16 or newer. There is no build step and no runtime dependency.
 
 ```bash
 npm install
-npm test                 # 87 tests, scripted model, no keys, no network
+npm test                 # scripted model, no keys, no network
 ```
 
 Against a real model, any OpenAI-compatible endpoint works. OpenRouter is the default; a paid
@@ -96,7 +92,10 @@ afterwards with `npm run label -- <log-dir> --passed|--failed`. Details:
 wrote 3 to 5 tokens a second, so the run was stopped; it says more about the laptop than the harness. A
 separate pilot solved one task, `kv-store-grpc`, in one try. Details: [`bench/`](bench/README.md).
 
-**The gate on "done":** experiment planned in [`bench/gate/`](bench/gate/README.md), not scored yet.
+**The gate on "done": no gain in 23 trials.** With and without the gate, Qwen3.5-9B solved 12 of 23 (95%
+CI 33 to 71%). It was wrong in 3 of its 15 "done" claims, and all 3 passed the visible tests, so the gate
+had nothing to send back. The run was stopped early, at 23 of 36. Details:
+[`bench/gate/`](bench/gate/README.md).
 
 ## What is tested
 
@@ -121,12 +120,11 @@ separate pilot solved one task, `kv-store-grpc`, in one try. Details: [`bench/`]
 
 ## Next
 
-1. Pilot runs on 2 or 3 Terminal-Bench tasks to measure tokens per trial and estimate the full cost.
-2. Full runs against Terminus 2, little-coder and OpenCode on the same model, with ablations for
-   each part (repair layer, anchored edits, verify gate, budget guard, scratchpad).
-3. Long-term memory across tasks through Vouch, a separate project.
-4. From the run logs: a LoRA fine-tune of a small open model on verified successful trajectories,
-   and a model that predicts false "done" claims before the checks run.
+1. **0.2, a reliable agent:** a run's edits shown as one diff to accept or roll back, native Claude and
+   OpenAI adapters, and a report for every task.
+2. **0.3, a control center:** several sessions at once in one terminal, each in its own git worktree.
+3. **0.4, measured profiles:** which edit format suits which model, if a first check shows it matters.
+4. **0.5, subagents:** a lead session that hands out sub-tasks, measured against a single agent.
 
 ## Name
 
