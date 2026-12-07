@@ -47,6 +47,7 @@ export type RunOptions = {
   notesFile?: string; // the agent's own notes, shown again whenever the context is trimmed
   snapshot?: Snapshot; // saves originals before each edit, so the run can be rolled back
   edit?: EditStrategy; // how the model changes files; line anchors when not given
+  confirm?: (command: string, why: string) => Promise<boolean>; // asked before a risky shell command
   selfCheck?: boolean; // default true: with no checks, send done back once if nothing ran since the last edit
   recall?: () => Promise<string>; // long-term memory for this task (Sapwood); "" when there is none
   history?: Message[]; // earlier turns of an interactive session, without the system prompt
@@ -204,7 +205,7 @@ export async function run(o: RunOptions): Promise<RunResult> {
       }
       if (call.name !== "done") {
         emit({ type: "call", turn, id: call.id, name: call.name, args: call.args });
-        const out = await runTool(call, { cwd: o.cwd, maxChars: o.contextLimit && 1.2 * o.contextLimit, guard, signal: o.signal, edit: o.edit, onEdit, snapshot: o.snapshot, watch, notesFile: o.notesFile });
+        const out = await runTool(call, { cwd: o.cwd, confirm: o.confirm, maxChars: o.contextLimit && 1.2 * o.contextLimit, guard, signal: o.signal, edit: o.edit, onEdit, snapshot: o.snapshot, watch, notesFile: o.notesFile });
         emit({ type: "tool", turn, id: call.id, name: call.name, args: call.args, result: out });
         messages.push({ role: "tool", tool_call_id: call.id, content: out });
         track(call.name, call.args, out);

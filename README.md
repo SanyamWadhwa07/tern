@@ -86,6 +86,9 @@ afterwards with `npm run label -- <log-dir> --passed|--failed`. Details:
 - **Edits can be undone.** A run ends with one diff to keep or roll back, and `tern rollback` does it
   later, even after a crash. A file you changed since is left alone. Changes made by shell commands are
   listed (in a git repo) but not undone.
+- **Risky commands ask first.** Deleting folders, `git push`, `git reset --hard`, `npm publish`, `sudo`
+  and a few more wait for your yes, and do not run when nobody can answer. `--yes` skips the question.
+  It is a short list of common cases, not a sandbox.
 - **Tests are read-only.** Protected paths are snapshotted at the start. `edit` refuses them, and
   any `bash` command that changes them is undone right after it runs, with a note to the model.
 - **A budget the model can see.** With `--time-limit` or `--token-limit`, the model gets a note at

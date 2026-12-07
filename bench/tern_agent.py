@@ -91,7 +91,7 @@ class TernAgent(BaseInstalledAgent):
             environment,
             command=(
                 f"{NODE} --experimental-strip-types --disable-warning=ExperimentalWarning /opt/tern/src/cli.ts "
-                f"--model {shlex.quote(model)} --max-turns 60 --log-dir {LOG_DIR} {limits}"
+                f"--model {shlex.quote(model)} --yes --max-turns 60 --log-dir {LOG_DIR} {limits}"
                 f"{shlex.quote(instruction)} 2>&1 | tee /logs/agent/tern.txt"
             ),
             env=env,

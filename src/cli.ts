@@ -41,7 +41,7 @@ With a task, Tern works on it and exits. Without one, it opens an interactive se
   --token-limit <n>  tokens for the whole run, same notes and stop
   --context-limit <n> past 70%, old tool outputs are trimmed and the agent's notes shown again
   --no-self-check    with no --check, accept done even if nothing ran since the last edit
-  --yes              keep the edits without asking at the end
+  --yes              do not ask: run risky commands, and keep the edits at the end
   --task-file <path> read the task from a file
   --cwd <dir>        working directory (default: current)
   --log-dir <dir>    where run logs go (default ~/.tern/runs/<time>)
@@ -274,6 +274,7 @@ async function runTask(task: string, history: Message[]): Promise<RunResult> {
     contextLimit,
     notesFile: join(logDir, "notes.md"),
     selfCheck: !v["no-self-check"],
+    confirm: v.yes ? undefined : confirmCommand,
     recall: memoryOn ? () => recallSapwood(defaultSapwood(), task, cwd, sessionId, !history.length) : undefined,
     claimsFile: join(logDir, "claims.jsonl"),
     onText: (d) => ui.text(d),
@@ -294,22 +295,39 @@ async function runTask(task: string, history: Message[]): Promise<RunResult> {
   return result;
 }
 
+const canAsk = !v.yes && process.stdin.isTTY && process.stderr.isTTY;
+
+async function ask(question: string, signal?: AbortSignal): Promise<string> {
+  const prompt = rl ?? createInterface({ input: process.stdin, output: process.stderr, terminal: true });
+  // In an interactive session readline already handles Ctrl+C. Here it stops the run, or leaves if it is over.
+  if (prompt !== rl) prompt.on("SIGINT", () => process.emit("SIGINT"));
+  const answer = await prompt.question(ui.c.amber(question), { signal }).catch(() => "");
+  if (prompt !== rl) prompt.close();
+  return answer;
+}
+
+/** With nobody to ask, a risky command does not run. */
+async function confirmCommand(command: string, why: string): Promise<boolean> {
+  ui.idle();
+  if (!canAsk) return ui.line(ui.c.amber(`  ! Not run, because it ${why} (--yes allows it): ${command}`)), false;
+  ui.line(ui.c.amber(`  ! This command ${why}: ${command}`));
+  const yes = /^\s*y/i.test(await ask("  Run it? [y/N] ", active?.signal));
+  if (yes) ui.busy("running");
+  return yes;
+}
+
 /** Edits are already in place. Shows them as one diff and asks whether to keep them. */
 async function review(snapshot: Snapshot, result: RunResult): Promise<"kept" | "rolled_back" | "no_edits"> {
   const lines = reviewLines(snapshot, ui.c);
   if (lines.length) ui.line();
   for (const l of lines) ui.line(l);
-  const canAsk = !v.yes && process.stdin.isTTY && process.stderr.isTTY;
   const edited = snapshot.changes().length > 0;
   if (!edited || !canAsk) {
     snapshot.keep();
     if (edited) ui.line(ui.c.dim("  Edits kept. Undo them with: tern rollback"));
     return edited ? "kept" : "no_edits";
   }
-  const prompt = rl ?? createInterface({ input: process.stdin, output: process.stderr, terminal: true });
-  if (prompt !== rl) prompt.on("SIGINT", () => process.exit(130)); // undecided: the next run here says so
-  const answer = await prompt.question(ui.c.amber("  Keep these edits? [Y/n] ")).catch(() => "");
-  if (prompt !== rl) prompt.close();
+  const answer = await ask("  Keep these edits? [Y/n] "); // Ctrl+C leaves them undecided: the next run here says so
   if (!/^\s*n/i.test(answer)) return snapshot.keep(), "kept";
   for (const l of rollbackLines(snapshot.rollback(), ui.c)) ui.line(l);
   result.messages.push({ role: "user", content: "The user rolled back all of your edits from this task." });

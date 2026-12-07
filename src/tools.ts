@@ -6,6 +6,7 @@ import { splitLines } from "./anchors.ts";
 import { anchor, type EditStrategy, type FailureKind } from "./edit/strategy.ts";
 import type { Guard } from "./gate.ts";
 import type { Call } from "./repair.ts";
+import { risk } from "./risky.ts";
 import { clip, runCommand } from "./shell.ts";
 import { ShellWatch, type Snapshot } from "./snapshot.ts";
 
@@ -17,6 +18,7 @@ export type ToolContext = {
   onEdit?: (failed?: FailureKind | "refused") => void; // every edit call: how it failed, or nothing when it applied
   snapshot?: Snapshot; // makes edits undoable and keeps them inside the workspace
   watch?: ShellWatch; // notes which files shell commands change
+  confirm?: (command: string, why: string) => Promise<boolean>; // asked before a risky command; without it, all run
   maxChars?: number; // longest result of a read or a command, so one cannot fill a small context
   notesFile?: string; // the agent's own notes: outside the workspace, never part of a rollback
 };
@@ -73,6 +75,9 @@ function edit(ctx: ToolContext, a: Record<string, unknown>): string {
 
 async function bash(ctx: ToolContext, a: { command: string; timeout?: number }): Promise<string> {
   const seconds = Math.min(Math.max(a.timeout ?? 120, 1), 600);
+  const why = ctx.confirm && risk(a.command);
+  if (why && !(await ctx.confirm!(a.command, why)))
+    return `error: not run: this command ${why}, and the user did not allow it. Finish the task without it, or say in done that it is needed.`;
   const before = await ctx.watch?.state();
   const r = await runCommand(a.command, ctx.cwd, seconds * 1000, ctx.signal);
   const restored = ctx.guard.restore();
