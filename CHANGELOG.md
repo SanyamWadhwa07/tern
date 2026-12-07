@@ -11,11 +11,16 @@ All notable changes are documented here. The format follows
 - Rollback. A run's edits are shown as one diff at the end, to keep or undo (`--yes` keeps them), and
   `tern rollback` undoes the last run in a folder later, also after a crash. A file is put back only if
   it still holds what Tern wrote. In a git repo, files changed by shell commands are listed, not undone.
+- Providers: Claude through the Messages API, OpenAI (Codex models too) through the Responses API, and
+  DeepSeek. The model's own thinking is sent back with tool results, as these APIs require. Tested
+  offline only so far.
 - Two more ways to edit a file behind the same interface as line anchors: replace exact text, and
   write the whole file.
 
 ### Changed
 
+- OpenRouter's `usage` field is sent only to OpenRouter.
+- `messages.json` lists the tools the run really used, not always the default ones.
 - From the command line, `edit` refuses paths outside the working directory.
 
 ## [0.1.0] - 2026-11-26

@@ -38,17 +38,27 @@ npm install
 npm test                 # scripted model, no keys, no network
 ```
 
-Against a real model, any OpenAI-compatible endpoint works. OpenRouter is the default; a paid
-endpoint costs money per call.
+By default Tern talks to a local server (llama.cpp, LM Studio or vLLM) and needs no key:
 
 ```bash
-export OPENROUTER_API_KEY=...
-npm run tern -- --model <openrouter-model-slug> \
-  --check "npm test" --protect test/ \
-  "Fix the failing date parser in src/dates.ts"
+npm run tern -- --check "npm test" --protect test/ "Fix the failing date parser in src/dates.ts"
 ```
 
-For a local server, pass `--base-url http://localhost:8080/v1` and no key.
+For a hosted model, save a key once and pick a provider. Paid providers bill you per call.
+
+```bash
+npm run tern -- key groq          # typed hidden, kept in ~/.tern/config.json
+npm run tern -- --provider groq --model <model> "..."
+```
+
+| Provider | API it speaks |
+|---|---|
+| `local`, `ollama`, `groq`, `google`, `nvidia`, `openrouter`, `deepseek` | OpenAI-compatible chat |
+| `openai` (Codex models too) | OpenAI Responses |
+| `anthropic` (an API key, not a Claude subscription) | Anthropic Messages |
+
+`deepseek`, `openai` and `anthropic` are tested offline only, against the event formats in the providers'
+docs. Any other OpenAI-compatible server works with `--base-url`.
 
 Each run writes its log to `~/.tern/runs/<time>` (or `--log-dir`) in a training-ready format:
 every reply with the model's raw output next to the repaired calls, every tool result, every

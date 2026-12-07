@@ -7,7 +7,7 @@
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { RunEvent, RunResult } from "./agent.ts";
-import { TOOLS } from "./prompt.ts";
+import { tools } from "./prompt.ts";
 
 export const FORMAT = "tern-trajectory/1";
 
@@ -36,16 +36,19 @@ export function runLog(dir: string, meta: RunMeta) {
   mkdirSync(dir, { recursive: true });
   const write = (record: object) =>
     appendFileSync(join(dir, "trajectory.jsonl"), JSON.stringify({ format: FORMAT, runId: meta.runId, at: new Date().toISOString(), ...record }) + "\n");
+  let offered: object[] = tools();
   return {
     event(e: RunEvent) {
+      if (e.type === "start") offered = e.tools;
       if (e.type === "end" || e.type === "call") return; // finish() writes the end record; a call is in the reply record
       write(e.type === "start" ? { ...e, meta } : e);
     },
     finish(r: RunResult) {
-      const { messages, ...summary } = r;
+      const { messages: all, ...summary } = r;
+      const messages = all.map((m) => (m.role === "assistant" ? { ...m, native: undefined } : m)); // providers' own copies, not chat format
       const claimed = r.claims.filter((c) => c.accepted).length > 0;
       write({ type: "end", status: r.status, turns: r.turns, usage: r.usage, repairs: r.repairs, badCalls: r.badCalls, claimedDone: claimed, error: r.error });
-      writeFileSync(join(dir, "messages.json"), JSON.stringify({ format: FORMAT, runId: meta.runId, model: meta.model, tools: TOOLS, messages }, null, 2));
+      writeFileSync(join(dir, "messages.json"), JSON.stringify({ format: FORMAT, runId: meta.runId, model: meta.model, tools: offered, messages }, null, 2));
       writeFileSync(join(dir, "result.json"), JSON.stringify({ format: FORMAT, ...meta, ...summary, claimedDone: claimed, label: null }, null, 2));
     },
   };

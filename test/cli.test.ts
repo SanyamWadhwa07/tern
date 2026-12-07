@@ -6,7 +6,7 @@ import { mkdtempSync, readFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const KEY_VARS = ["TERN_API_KEY", "OPENROUTER_API_KEY", "GROQ_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "NVIDIA_API_KEY", "TERN_MODEL", "TERN_BASE_URL"];
+const KEY_VARS = ["TERN_API_KEY", "OPENROUTER_API_KEY", "GROQ_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "NVIDIA_API_KEY", "DEEPSEEK_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "TERN_MODEL", "TERN_BASE_URL"];
 
 const cli = (args: string[], o: { env?: Record<string, string>; input?: string; config?: string } = {}) => {
   const env: Record<string, string | undefined> = { ...process.env, TERN_CONFIG: o.config ?? join(mkdtempSync(join(tmpdir(), "tern-cfg-")), "config.json"), ...o.env };
@@ -19,7 +19,7 @@ test("--help and --version", () => {
   const r = cli(["--help"]);
   assert.equal(r.status, 0);
   assert.match(r.stdout, /^Usage: tern \[options\] \["task"\]/);
-  assert.match(r.stdout, /local, ollama, openrouter, groq, google, nvidia/);
+  assert.match(r.stdout, /local, ollama, openrouter, groq, google, nvidia, deepseek, openai, anthropic/);
   assert.match(cli(["--version"]).stdout, /^tern \d+\.\d+\.\d+/);
 });
 

@@ -47,7 +47,7 @@ With a task, Tern works on it and exits. Without one, it opens an interactive se
   tern rollback             undo the edits of the last run in this folder
 
 Keys come from TERN_API_KEY, the provider's own variable (OPENROUTER_API_KEY, GROQ_API_KEY,
-GEMINI_API_KEY, NVIDIA_API_KEY), or ${configPath()}. Local servers need none.`;
+GEMINI_API_KEY, NVIDIA_API_KEY, DEEPSEEK_API_KEY, OPENAI_API_KEY, ANTHROPIC_API_KEY), or ${configPath()}. Local servers need none.`;
 
 function fail(message: string): never {
   process.stderr.write(`${message}\n`);
@@ -160,7 +160,7 @@ const where = provider?.name ?? baseUrl;
 
 if (positionals[0] === "models") {
   try {
-    for (const m of await listModels(baseUrl, apiKey)) process.stdout.write(`${m}\n`);
+    for (const m of await listModels(baseUrl, apiKey, provider?.api)) process.stdout.write(`${m}\n`);
   } catch (e) {
     fail(`Could not list models at ${where}: ${(e as Error).message}`);
   }
@@ -190,7 +190,7 @@ if (v.memory && !["sapwood", "off"].includes(v.memory)) fail(`--memory is sapwoo
 let memoryOn = v.memory === "sapwood";
 const cwd = resolve(v.cwd ?? ".");
 const ui = new Ui(process.stderr, { record: v.record });
-const llm = new Llm({ baseUrl, model, apiKey });
+const llm = new Llm({ baseUrl, model, apiKey, api: provider?.api, replayReasoning: provider?.replayReasoning });
 if (memoryOn) process.env.SAPWOOD_HARNESS = "tern"; // notes the agent saves through bash are attributed to tern
 
 // ------------------------------------------------------------------ one task

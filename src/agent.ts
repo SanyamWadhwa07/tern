@@ -2,6 +2,7 @@
 // The run ends when a done claim is accepted by the gate, or when the turn limit is reached.
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
+import { dropNative } from "./api/native.ts";
 import { Budget, LoopDetector } from "./budget.ts";
 import { estimateTokens, trimContext } from "./context.ts";
 import { Guard, judgeClaim, type Claim } from "./gate.ts";
@@ -88,6 +89,7 @@ export async function run(o: RunOptions): Promise<RunResult> {
   let ranSinceEdit = false; // a bash call since the last successful edit: evidence for done when tests are hidden
   let askedForEvidence = false;
   const memory = o.recall ? (await o.recall().catch(() => "")).trim() : "";
+  dropNative(o.history ?? []); // the system prompt names this task's notes file, so it has changed
   const messages: Message[] = [
     { role: "system", content: systemPrompt(o.cwd, o.notesFile, o.edit) },
     ...(o.history ?? []),
@@ -114,6 +116,7 @@ export async function run(o: RunOptions): Promise<RunResult> {
     loopNotes = [];
     if (o.contextLimit && estimateTokens(messages) > 0.7 * o.contextLimit) {
       const n = trimContext(messages, 0.5 * o.contextLimit);
+      if (n) dropNative(messages);
       if (n) notes.push(`Context: ${n} old tool outputs were trimmed to stay under the context limit.${readNotes(o.notesFile)}`);
     }
     if (notes.length || verdict.stop) emit({ type: "guard", turn, notes, stop: verdict.stop });
@@ -147,8 +150,9 @@ export async function run(o: RunOptions): Promise<RunResult> {
       usage: reply.usage,
     });
 
+    const kept = { ...(reply.native && { native: reply.native }), ...(reply.reasoning_content !== undefined && { reasoning_content: reply.reasoning_content }) };
     if (!r.calls.length && !r.bad.length) {
-      messages.push({ role: "assistant", content: reply.text }, { role: "user", content: NUDGE });
+      messages.push({ role: "assistant", content: reply.text, ...kept }, { role: "user", content: NUDGE });
       continue;
     }
     // The history keeps the repaired form of each call, so the model sees well-formed examples.
@@ -156,7 +160,7 @@ export async function run(o: RunOptions): Promise<RunResult> {
       ...r.calls.map((c) => ({ id: c.id, type: "function" as const, function: { name: c.name, arguments: JSON.stringify(c.args) } })),
       ...r.bad.map((b) => ({ id: b.id, type: "function" as const, function: { name: b.name, arguments: "{}" } })),
     ];
-    messages.push({ role: "assistant", content: reply.text || null, tool_calls: toolCalls });
+    messages.push({ role: "assistant", content: reply.text || null, tool_calls: toolCalls, ...kept });
     let looping = false;
     const track = (name: string, args: unknown, out: string) => {
       const l = loops.record(name, args, out);
