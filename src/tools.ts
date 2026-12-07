@@ -94,7 +94,7 @@ function edit(ctx: ToolContext, a: Record<string, unknown>): string {
   ctx.failures?.delete(file);
   const lines = splitLines(r.text).lines;
   const shown = s.view(lines, r.from - 2, Math.min(Math.max(r.from, r.to) + 2, r.from + 40));
-  if (lines.length === r.to - r.from + 1) return `wrote ${lines.length} lines to ${path}:\n${shown}`; // the whole file
+  if (lines.length === r.to - r.from + 1) return `wrote ${lines.length} ${lines.length === 1 ? "line" : "lines"} to ${path}:\n${shown}`; // the whole file
   // The lines the edit replaced, so the model (and the diff view) can see what changed.
   const more = r.removed.length > 20 ? `\n(${r.removed.length - 20} more)` : "";
   const replaced = r.removed.length ? `\nreplaced:\n${r.removed.slice(0, 20).map((l) => `-${l}`).join("\n")}${more}` : "";

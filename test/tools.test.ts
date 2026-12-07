@@ -59,7 +59,7 @@ test("after failed replace edits that reading again did not fix, a small file ma
 
 test("edit writes new files, edits by anchor, and refuses protected paths", async () => {
   const ctx = workspace();
-  assert.match(await runTool(call("edit", { path: "src/new.py", text: "print(1)" }), ctx), /^wrote 1 lines to src\/new.py/);
+  assert.match(await runTool(call("edit", { path: "src/new.py", text: "print(1)" }), ctx), /^wrote 1 line to src\/new.py/);
   assert.equal(readFileSync(join(ctx.cwd, "src", "new.py"), "utf8"), "print(1)\n");
 
   const shown = await runTool(call("read", { path: "app.txt" }), ctx);
