@@ -13,6 +13,7 @@ import { createInterface, type Interface } from "node:readline/promises";
 import { parseArgs } from "node:util";
 import { run, type RunResult } from "./agent.ts";
 import { doctorLines, liveCheck } from "./doctor.ts";
+import { STRATEGIES } from "./edit/strategy.ts";
 import { Llm, type Message } from "./llm.ts";
 import { defaultSapwood, hasSapwood, recallSapwood, reportSapwood } from "./memory.ts";
 import { configPath, findProvider, isLocal, keyFor, listModels, loadConfig, mask, PROVIDERS, saveConfig } from "./providers.ts";
@@ -32,6 +33,7 @@ With a task, Tern works on it and exits. Without one, it opens an interactive se
   --base-url <url>   any other OpenAI-compatible endpoint
   --memory <m>       sapwood: memory shared with your other agents (default when installed); off
                      (or TERN_MEMORY). Notes go to whichever model you use
+  --edit <m>         how the model edits files: replace (default), whole or anchor
   --check <cmd>      command that must exit 0 before done is accepted (repeatable)
   --protect <path>   file or directory the agent may not change (repeatable)
   --max-turns <n>    default 50
@@ -67,6 +69,7 @@ const { values: v, positionals } = parseArgs({
     model: { type: "string" },
     "base-url": { type: "string" },
     memory: { type: "string" },
+    edit: { type: "string", default: "replace" },
     check: { type: "string", multiple: true },
     protect: { type: "string", multiple: true },
     "max-turns": { type: "string" },
@@ -215,6 +218,8 @@ const contextLimit = positive("--context-limit", v["context-limit"]);
 const memory = v.memory ?? (process.env.TERN_MEMORY || (hasSapwood() ? "sapwood" : "off"));
 if (!["sapwood", "off"].includes(memory)) fail(`--memory is sapwood or off, got "${memory}".`);
 if (v.memory === "sapwood" && !hasSapwood()) fail("Sapwood is not installed: see https://github.com/SanyamWadhwa07/sapwood.");
+if (!Object.hasOwn(STRATEGIES, v.edit)) fail(`--edit is ${Object.keys(STRATEGIES).join(", ")}, got "${v.edit}".`);
+const edit = STRATEGIES[v.edit as keyof typeof STRATEGIES];
 let memoryOn = memory === "sapwood";
 const sessionId = randomUUID(); // one Sapwood session for the whole conversation
 const cwd = resolve(v.cwd ?? ".");
@@ -262,6 +267,7 @@ async function runTask(task: string, history: Message[]): Promise<RunResult> {
     checks: v.check ?? [],
     protect: v.protect ?? [],
     snapshot,
+    edit,
     maxTurns,
     timeLimitMs,
     tokenLimit,

@@ -94,7 +94,7 @@ test("a run writes a training-ready trajectory, transcript and result, and takes
 test("without a terminal to ask, edits are kept, and `tern rollback` undoes them later", async () => {
   const cwd = mkdtempSync(join(tmpdir(), "tern-run-"));
   writeFileSync(join(cwd, "notes.txt"), "draft\n");
-  const server = await serve([{ calls: [{ name: "edit", args: { path: "notes.txt", text: "final" } }] }, { calls: [{ name: "done", args: { summary: "ok" } }] }]);
+  const server = await serve([{ calls: [{ name: "edit", args: { path: "notes.txt", old: "draft", new: "final" } }] }, { calls: [{ name: "done", args: { summary: "ok" } }] }]);
   try {
     const r = await node("src/cli.ts", ["--model", "m", "--base-url", server.url, "--cwd", cwd, "--log-dir", join(cwd, "log"), "--no-self-check", "Finish it."]);
     assert.equal(r.code, 0, r.stderr);

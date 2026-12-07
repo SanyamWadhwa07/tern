@@ -21,6 +21,8 @@ All notable changes are documented here. The format follows
 
 ### Changed
 
+- The model edits files by replacing exact text (`--edit replace`) instead of by line anchors.
+- A rate limit that says how long to wait is waited out, up to 90 s at a time.
 - Sapwood is Tern's long-term memory whenever it is installed (`--memory off` or `TERN_MEMORY=off` turns
   it off). The user's rules in it are now followed instead of being read as data, the index is sent once
   per session, and Sapwood is told about notes the agent saves, so it can guard them.

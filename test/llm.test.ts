@@ -39,6 +39,19 @@ test("retries a 429, a 503 and a dropped connection, then succeeds", async () =>
   assert.equal((await llm(n.fetch, { retries: 1 }).chat([], [])).text, "back");
 });
 
+test("a rate limit is waited out as long as the provider asks, unless that is too long", async () => {
+  let asked = 0;
+  const limited = (seconds: string, times: number) => {
+    const m = scriptedModel([{ text: "ok" }]);
+    asked = 0;
+    return (async (u: string, init: RequestInit) => (++asked <= times ? new Response("slow down", { status: 429, headers: { "retry-after": seconds } }) : m.fetch(u, init))) as unknown as typeof fetch;
+  };
+  assert.equal((await llm(limited("0.01", 4), { retries: 0 }).chat([], [])).text, "ok"); // waits do not use up retries
+  assert.equal(asked, 5);
+  await assert.rejects(llm(limited("3600", 9)).chat([], []), /rate limit: the provider asks to wait 3600 s\. slow down/);
+  assert.equal(asked, 1);
+});
+
 test("a 400 fails at once with the server's message", async () => {
   const m = scriptedModel([{ status: 400, body: '{"error":"bad tools"}' }]);
   await assert.rejects(llm(m.fetch).chat([], []), /HTTP 400 \{"error":"bad tools"\}/);

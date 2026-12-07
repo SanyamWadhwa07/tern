@@ -29,6 +29,7 @@ export type LlmConfig = {
   replayReasoning?: boolean; // chat only: DeepSeek fails a request whose history lacks reasoning_content
   idleMs?: number; // abort when the stream sends nothing for this long
   retries?: number; // for 429, 5xx and network errors before any byte arrives
+  maxWaitMs?: number; // longest wait a rate limit may ask for, default 90 s; a longer one fails the request
   backoffMs?: number; // first retry wait; each next one is 4 times longer
   fetch?: typeof fetch; // tests pass a scripted model here
 };
@@ -76,13 +77,14 @@ export class Llm {
     const doFetch = c.fetch ?? fetch;
     const retries = c.retries ?? 2;
 
-    const backoff = (attempt: number) =>
+    const backoff = (attempt: number, ms = (c.backoffMs ?? 1000) * 4 ** attempt) =>
       new Promise<void>((resolve, reject) => {
-        const t = setTimeout(() => (signal?.removeEventListener("abort", stop), resolve()), (c.backoffMs ?? 1000) * 4 ** attempt);
+        const t = setTimeout(() => (signal?.removeEventListener("abort", stop), resolve()), ms);
         const stop = () => (clearTimeout(t), reject(signal!.reason));
         signal?.addEventListener("abort", stop, { once: true });
       });
 
+    let waits = 0;
     for (let attempt = 0; ; attempt++) {
       signal?.throwIfAborted(); // a listener added to an already aborted signal never fires
       const ctrl = new AbortController();
@@ -105,6 +107,15 @@ export class Llm {
         }
         if (!res.ok) {
           const detail = (await res.text().catch(() => "")).slice(0, 500);
+          // A free tier's per-minute limit says how long to wait. That is not a failure, so it has its own count.
+          const after = res.status === 429 && res.headers.has("retry-after") ? Number(res.headers.get("retry-after")) * 1000 : NaN;
+          if (after >= 0 && after <= (c.maxWaitMs ?? 90_000) && waits++ < 10) {
+            clearTimeout(idle);
+            await backoff(0, after);
+            attempt--;
+            continue;
+          }
+          if (after >= 0) throw new Error(`rate limit: the provider asks to wait ${Math.ceil(after / 1000)} s. ${detail}`);
           if ((res.status === 429 || res.status >= 500) && attempt < retries) {
             await backoff(attempt);
             continue;

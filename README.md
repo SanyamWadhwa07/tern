@@ -2,7 +2,7 @@
 
 <p align="center">
   <strong>A terminal coding agent built for small open models.</strong><br>
-  Four tools, 696 tokens before the task, and a gate that checks every "done".
+  Four tools, 646 tokens before the task, and a gate that checks every "done".
 </p>
 
 <p align="center">
@@ -70,19 +70,17 @@ afterwards with `npm run label -- <log-dir> --passed|--failed`. Details:
 
 <img src="docs/assets/architecture.svg" alt="The task goes to the model; its tool calls pass a repair layer, then run as read, edit or bash; a done call goes to the verify gate, which restores protected files and runs the checks; results and verdicts go back to the model until a claim is accepted" width="100%">
 
-- **A small prompt.** The system prompt is 350 tokens (with the notes-file line the CLI adds) and
-  the four tool schemas 346, so 696 before the task (counted with `o200k_base` in a test; Qwen's
+- **A small prompt.** The system prompt is 347 tokens (with the notes-file line the CLI adds) and
+  the four tool schemas 299, so 646 before the task (counted with `o200k_base` in a test; Qwen's
   own tokenizer is not measured yet).
 - **Calls are repaired in code.** JSON in markdown fences, trailing commas, calls written into the
   text as Qwen3-Coder `<function=...>` XML, `<invoke>` XML or `<tool_call>` JSON, and wrong tool
   or argument names (`cmd` for `command`, `read_file` for `read`) are fixed without asking the
   model again. Each fix is named in the log, so a run can count them. The history keeps the
   repaired form, so the model sees well-formed calls.
-- **Edits name lines, not text.** `read` shows each line as `12:a3|text`, a line number and a
-  2-character hash. `edit` replaces or inserts by those tags, so the model never retypes old code,
-  and an edit against a stale view is rejected with the current lines. Whether this format alone
-  adds points on Terminal-Bench is [not confirmed](docs/BASELINES.md#edit-formats-the-harness-problem-post);
-  Tern will measure it against `str_replace`.
+- **Three ways to edit a file.** `replace` (the default) sends the exact old text and the new text,
+  `whole` rewrites the file, and `anchor` names lines by the tags `read` shows (`12:a3`). Pick one with
+  `--edit`. Anchors were Tern 0.1's only format; a check on a 9B model changed the default.
 - **"Done" is a claim, checked.** A `done` call runs the task's checks. If one fails, the model
   gets the output and keeps working. Every claim is logged with its checks, accepted or not.
 - **Edits can be undone.** A run ends with one diff to keep or roll back, and `tern rollback` does it
