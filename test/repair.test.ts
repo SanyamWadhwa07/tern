@@ -76,10 +76,13 @@ test("calls that cannot be repaired become errors the model can read", () => {
   assert.match(garbage.bad[0].error, /could not read the arguments/);
 });
 
-test("a search sent to read, or to a tool that does not exist, is pointed at grep", () => {
-  const error = (name: string, args: object) => repairCalls([{ name, arguments: JSON.stringify(args) }], "").bad[0].error;
-  assert.equal(error("read", { path: "test/ui.test.ts", query: "1 lines" }), 'read cannot search. Use grep -rn "text" path, through bash.');
-  assert.equal(error("search", { path: "test", query: "1 lines" }), 'unknown tool "search". The tools are read, edit, bash and done. To search, use grep -rn "text" path, through bash.');
+test("gpt-oss habits: searches become grep, and a command list becomes a command", () => {
+  const command = (name: string, args: object) => repairCalls([{ name, arguments: JSON.stringify(args) }], "").calls[0].args.command;
+  const grep = "grep -rnF --exclude-dir=node_modules --exclude-dir=.git -e";
+  assert.equal(command("repo_browser.search", { path: "test", query: "1 lines", max_results: 20 }), `${grep} '1 lines' 'test'`);
+  assert.equal(command("read", { path: "", query: "it's" }), `${grep} 'it'\\''s' '.'`);
+  assert.equal(command("bash", { cmd: ["bash", "-lc", "npm test"] }), "npm test");
+  assert.deepEqual(repairCalls([{ name: "repo_browser.open_file", arguments: '{"path":"a.js"}' }], "").calls[0].name, "read");
 });
 
 test("Hermes / Qwen <tool_call> JSON in the text", () => {

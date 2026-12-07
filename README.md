@@ -31,7 +31,8 @@ interface, rollback of a run's edits, and more providers.
 
 ## Run it
 
-Needs Node.js 22.16 or newer. There is no build step and no runtime dependency.
+Needs Node.js 22.16 or newer. There is no build step and no runtime dependency. On Windows, commands run
+in Git Bash when Git is installed, otherwise in cmd.exe.
 
 ```bash
 npm install
@@ -80,7 +81,7 @@ afterwards with `npm run label -- <log-dir> --passed|--failed`. Details:
   repaired form, so the model sees well-formed calls.
 - **Three ways to edit a file.** `replace` (the default) sends the exact old text and the new text,
   `whole` rewrites the file, and `anchor` names lines by the tags `read` shows (`12:a3`). Pick one with
-  `--edit`. Anchors were Tern 0.1's only format; a check on a 9B model changed the default.
+  `--edit`. Anchors were Tern 0.1's only format; [a check on a 9B model](#results) changed the default.
   When find-and-replace keeps failing on a small file, even after reading it again, the model may send
   that one file whole.
 - **"Done" is a claim, checked.** A `done` call runs the task's checks. If one fails, the model
@@ -108,6 +109,19 @@ afterwards with `npm run label -- <log-dir> --passed|--failed`. Details:
   nothing is lost silently, and the full outputs stay in the run log.
 
 ## Results
+
+**How a small model edits best: find-and-replace.** Qwen3.5-9B (Q4_K_M, on a 4 GB laptop GPU) got the same
+20 one-line bugs, planted in Tern's own source, once per edit method:
+
+| Method | Correct | 95% interval | Output tokens per edit |
+|---|---|---|---|
+| Find-and-replace (`replace`, the default) | 20 of 20 | 84-100% | 279 |
+| Whole file (`whole`) | 20 of 20 | 84-100% | 1,448 |
+| Line anchors (`anchor`, Tern 0.1's only format) | 1 of 20 | 1-24% | 316 |
+
+All 19 anchor failures were rejected as badly formed. This is one model and single edits where the prompt names
+the bug, not whole tasks. The score of every edit is in [`bench/fit/results`](bench/fit/results), and
+`node --experimental-strip-types bench/fit/paired-check.ts --summary` prints the totals.
 
 **Terminal-Bench 2.0, Qwen3.5-9B on a 4 GB laptop GPU: 0 of 7 solved, all 7 out of time.** The model
 wrote 3 to 5 tokens a second, so the run was stopped; it says more about the laptop than the harness. A

@@ -2,6 +2,7 @@
 // written for the edit strategy in use. A test keeps the two together under 1,000 tokens.
 import { anchor, type EditStrategy } from "./edit/strategy.ts";
 import type { EditSpec } from "./repair.ts";
+import { isCmd } from "./shell.ts";
 
 const basePrompt = (s: EditStrategy) => `You are Tern, a coding agent in a terminal. You finish the user's task by calling tools, one step at a time.
 
@@ -24,6 +25,7 @@ export const SYSTEM_PROMPT = basePrompt(anchor);
 
 export const systemPrompt = (cwd: string, notesFile?: string, strategy: EditStrategy = anchor) =>
   `${basePrompt(strategy)}\n\nWorking directory: ${cwd.replaceAll("\\", "/")}. Give paths relative to it, like src/app.js.` +
+  (isCmd ? "\nThe shell is Windows cmd.exe, not bash." : "") +
   (notesFile ? `\nNotes file: ${notesFile}. Keep your plan, findings and what is done there with edit. Old tool output may be trimmed later; your notes are shown again when it is.` : "");
 
 const fn = (name: string, description: string, properties: Record<string, object>, required: string[]) => ({

@@ -88,6 +88,16 @@ test("bash kills a command that runs past its timeout", async () => {
   assert.ok(Date.now() - t0 < 10_000);
 });
 
+test("a timeout also kills programs that the command's own scripts started", async () => {
+  const ctx = workspace();
+  for (const [i, tail] of ["", "; echo x"].entries()) {
+    writeFileSync(join(ctx.cwd, `slow${i}.sh`), `sleep 3; echo late > late${i}.txt\n`);
+    assert.match(await runTool(call("bash", { command: `sh slow${i}.sh${tail}`, timeout: 1 }), ctx), /^timed out after 1 s/);
+  }
+  await new Promise((r) => setTimeout(r, 3000));
+  assert.deepEqual([0, 1].filter((i) => existsSync(join(ctx.cwd, `late${i}.txt`))), []);
+});
+
 test("the guard removes new files planted in a protected directory", () => {
   const ctx = workspace();
   writeFileSync(join(ctx.cwd, "tests", "extra.cjs"), "x");
