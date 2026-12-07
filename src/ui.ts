@@ -7,6 +7,8 @@ import { appendFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join, relative } from "node:path";
 import type { RunEvent, RunResult } from "./agent.ts";
+import { diffFile } from "./diff.ts";
+import type { Rollback, Snapshot } from "./snapshot.ts";
 
 // 24-bit colour where the terminal says it has it (or is Windows Terminal), else the nearest of the
 // 256 standard colours, which every modern terminal supports.
@@ -209,6 +211,30 @@ export class Ui {
     if (r.error) this.line(c.deep("  │ ") + c.coral(oneLine(r.error, 110)));
     this.line(c.deep("  ╰─ ") + c.dim(`log: ${shortPath(logDir)}`));
   }
+}
+
+/** The run's edits as one diff, then the files shell commands changed. */
+export function reviewLines(s: Snapshot, c: typeof PAINT = PLAIN, maxLines = 60): string[] {
+  const out: string[] = [];
+  for (const d of s.changes().map(diffFile)) {
+    out.push(`  ${c.bold(d.path)} ${c.dim(`${d.what === "changed" ? "" : `${d.what} `}(+${d.added} −${d.removed})`)}`);
+    for (const l of d.lines.slice(0, maxLines)) {
+      const text = `    ${l.kind === "@" ? "" : `${l.kind} `}${l.text}`;
+      out.push(l.kind === "+" ? c.sea(text) : l.kind === "-" ? c.coral(text) : c.dim(text));
+    }
+    if (d.lines.length > maxLines) out.push(c.dim(`    (${d.lines.length - maxLines} more lines)`));
+  }
+  const shell = s.shell.filter((p) => !s.paths.includes(p));
+  if (shell.length) out.push(c.amber(`  changed by shell commands, not undone by a rollback: ${shell.slice(0, 10).join(", ")}${shell.length > 10 ? ` and ${shell.length - 10} more` : ""}`));
+  return out;
+}
+
+export function rollbackLines(r: Rollback, c: typeof PAINT = PLAIN): string[] {
+  const n = r.restored.length;
+  return [
+    c.sea(`  Rolled back ${n} file${n === 1 ? "" : "s"}${n ? `: ${r.restored.join(", ")}` : "."}`),
+    ...r.skipped.map((s) => c.amber(`  left alone: ${s.path} (${s.why})${s.original ? `. Original: ${s.original}` : ""}`)),
+  ];
 }
 
 /** A path as a person would type it: relative to the current folder, else to home as "~". */

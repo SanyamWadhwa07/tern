@@ -4,6 +4,20 @@ All notable changes are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- Rollback. A run's edits are shown as one diff at the end, to keep or undo (`--yes` keeps them), and
+  `tern rollback` undoes the last run in a folder later, also after a crash. A file is put back only if
+  it still holds what Tern wrote. In a git repo, files changed by shell commands are listed, not undone.
+- Two more ways to edit a file behind the same interface as line anchors: replace exact text, and
+  write the whole file.
+
+### Changed
+
+- From the command line, `edit` refuses paths outside the working directory.
+
 ## [0.1.0] - 2026-11-26
 
 ### Added

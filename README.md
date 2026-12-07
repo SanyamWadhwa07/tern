@@ -75,6 +75,9 @@ afterwards with `npm run label -- <log-dir> --passed|--failed`. Details:
   Tern will measure it against `str_replace`.
 - **"Done" is a claim, checked.** A `done` call runs the task's checks. If one fails, the model
   gets the output and keeps working. Every claim is logged with its checks, accepted or not.
+- **Edits can be undone.** A run ends with one diff to keep or roll back, and `tern rollback` does it
+  later, even after a crash. A file you changed since is left alone. Changes made by shell commands are
+  listed (in a git repo) but not undone.
 - **Tests are read-only.** Protected paths are snapshotted at the start. `edit` refuses them, and
   any `bash` command that changes them is undone right after it runs, with a note to the model.
 - **A budget the model can see.** With `--time-limit` or `--token-limit`, the model gets a note at

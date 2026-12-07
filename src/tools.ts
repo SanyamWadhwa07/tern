@@ -7,8 +7,17 @@ import { anchor, type EditStrategy } from "./edit/strategy.ts";
 import type { Guard } from "./gate.ts";
 import type { Call } from "./repair.ts";
 import { clip, runCommand } from "./shell.ts";
+import { ShellWatch, type Snapshot } from "./snapshot.ts";
 
-export type ToolContext = { cwd: string; guard: Guard; signal?: AbortSignal; edit?: EditStrategy };
+export type ToolContext = {
+  cwd: string;
+  guard: Guard;
+  signal?: AbortSignal;
+  edit?: EditStrategy;
+  snapshot?: Snapshot; // makes edits undoable and keeps them inside the workspace
+  watch?: ShellWatch; // notes which files shell commands change
+  notesFile?: string; // the agent's own notes: outside the workspace, never part of a rollback
+};
 
 function read(ctx: ToolContext, a: { path: string; offset?: number; limit?: number }): string {
   const file = resolve(ctx.cwd, a.path);
@@ -34,8 +43,11 @@ function edit(ctx: ToolContext, a: Record<string, unknown>): string {
   if (ctx.guard.isProtected(file)) return `error: ${path} is protected and read-only. Fix the code, not the tests or checks.`;
   const r = s.apply(existsSync(file) ? readFileSync(file, "utf8") : null, a);
   if (!r.ok) return `error: ${r.error}`;
-  mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, r.text);
+  if (ctx.snapshot && !(ctx.notesFile && file === resolve(ctx.notesFile))) ctx.snapshot.write(file, r.text);
+  else {
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, r.text);
+  }
   const lines = splitLines(r.text).lines;
   const shown = s.view(lines, r.from - 2, Math.min(Math.max(r.from, r.to) + 2, r.from + 40));
   if (lines.length === r.to - r.from + 1) return `wrote ${lines.length} lines to ${path}:\n${shown}`; // the whole file
@@ -48,8 +60,10 @@ function edit(ctx: ToolContext, a: Record<string, unknown>): string {
 
 async function bash(ctx: ToolContext, a: { command: string; timeout?: number }): Promise<string> {
   const seconds = Math.min(Math.max(a.timeout ?? 120, 1), 600);
+  const before = await ctx.watch?.state();
   const r = await runCommand(a.command, ctx.cwd, seconds * 1000, ctx.signal);
   const restored = ctx.guard.restore();
+  if (before) ctx.snapshot?.addShell(ShellWatch.changed(before, (await ctx.watch?.state()) ?? null));
   const head = r.timedOut ? `timed out after ${seconds} s (killed)` : `exit ${r.exit}`;
   const note = restored.length ? `\nnote: this command changed protected files, so they were restored: ${restored.join(", ")}` : "";
   return `${head}\n${clip(r.output.trimEnd()) || "(no output)"}${note}`;

@@ -2,19 +2,21 @@
 //   tern key [provider]      save an API key (typed hidden) or list which keys are set
 //   tern models              list the models the provider serves
 //   tern use <provider> [m]  set the default provider and model
+//   tern rollback            undo the edits of the last run in this folder
 // Every run writes trajectory.jsonl, messages.json, claims.jsonl and result.json under --log-dir.
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
-import { createInterface } from "node:readline/promises";
+import { createInterface, type Interface } from "node:readline/promises";
 import { parseArgs } from "node:util";
 import { run, type RunResult } from "./agent.ts";
 import { Llm, type Message } from "./llm.ts";
 import { defaultSapwood, recallSapwood } from "./memory.ts";
 import { configPath, findProvider, isLocal, keyFor, listModels, loadConfig, mask, PROVIDERS, saveConfig } from "./providers.ts";
 import { runLog } from "./runlog.ts";
-import { Ui } from "./ui.ts";
+import { Snapshot } from "./snapshot.ts";
+import { reviewLines, rollbackLines, Ui } from "./ui.ts";
 
 const VERSION = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version as string;
 
@@ -33,6 +35,7 @@ With a task, Tern works on it and exits. Without one, it opens an interactive se
   --token-limit <n>  tokens for the whole run, same notes and stop
   --context-limit <n> past 70%, old tool outputs are trimmed and the agent's notes shown again
   --no-self-check    with no --check, accept done even if nothing ran since the last edit
+  --yes              keep the edits without asking at the end
   --task-file <path> read the task from a file
   --cwd <dir>        working directory (default: current)
   --log-dir <dir>    where run logs go (default ~/.tern/runs/<time>)
@@ -41,6 +44,7 @@ With a task, Tern works on it and exits. Without one, it opens an interactive se
   tern key [provider]       save an API key, typed hidden (or list which are set)
   tern models               list the models your provider serves
   tern use <provider> [m]   make a provider and model the default
+  tern rollback             undo the edits of the last run in this folder
 
 Keys come from TERN_API_KEY, the provider's own variable (OPENROUTER_API_KEY, GROQ_API_KEY,
 GEMINI_API_KEY, NVIDIA_API_KEY), or ${configPath()}. Local servers need none.`;
@@ -64,6 +68,7 @@ const { values: v, positionals } = parseArgs({
     "token-limit": { type: "string" },
     "context-limit": { type: "string" },
     "no-self-check": { type: "boolean" },
+    yes: { type: "boolean", short: "y" },
     "task-file": { type: "string" },
     cwd: { type: "string" },
     "log-dir": { type: "string" },
@@ -137,6 +142,14 @@ if (positionals[0] === "use") {
   process.exit(0);
 }
 
+if (positionals[0] === "rollback" && positionals.length === 1) {
+  const [last] = Snapshot.list(resolve(v.cwd ?? "."));
+  if (!last) fail("Nothing to roll back in this folder.");
+  const r = last.rollback();
+  process.stdout.write(`${rollbackLines(r).join("\n")}\n`);
+  process.exit(r.skipped.length ? 1 : 0);
+}
+
 // ------------------------------------------------------------------ where the model is
 
 const provider = findProvider(v.provider ?? (v["base-url"] ? "" : config.provider ?? "local"));
@@ -183,6 +196,7 @@ if (memoryOn) process.env.SAPWOOD_HARNESS = "tern"; // notes the agent saves thr
 // ------------------------------------------------------------------ one task
 
 let active: AbortController | undefined;
+let rl: Interface | undefined; // set in an interactive session
 process.on("SIGINT", () => {
   if (active) active.abort(new Error("interrupted"));
   else process.exit(130);
@@ -205,6 +219,7 @@ async function runTask(task: string, history: Message[]): Promise<RunResult> {
     contextLimit,
     startedAt: new Date().toISOString(),
   });
+  const snapshot = Snapshot.start(cwd);
   active = new AbortController();
   const t0 = performance.now();
   ui.busy("thinking");
@@ -215,6 +230,7 @@ async function runTask(task: string, history: Message[]): Promise<RunResult> {
     history,
     checks: v.check ?? [],
     protect: v.protect ?? [],
+    snapshot,
     maxTurns,
     timeLimitMs,
     tokenLimit,
@@ -235,7 +251,34 @@ async function runTask(task: string, history: Message[]): Promise<RunResult> {
   active = undefined;
   log.finish(result);
   ui.summary(result, performance.now() - t0, logDir);
+  await review(snapshot, result);
   return result;
+}
+
+/** Edits are already in place. Shows them as one diff and asks whether to keep them. */
+async function review(snapshot: Snapshot, result: RunResult) {
+  const lines = reviewLines(snapshot, ui.c);
+  if (lines.length) ui.line();
+  for (const l of lines) ui.line(l);
+  const canAsk = !v.yes && process.stdin.isTTY && process.stderr.isTTY;
+  if (!snapshot.changes().length || !canAsk) {
+    snapshot.keep();
+    if (snapshot.changes().length) ui.line(ui.c.dim("  Edits kept. Undo them with: tern rollback"));
+    return;
+  }
+  const prompt = rl ?? createInterface({ input: process.stdin, output: process.stderr, terminal: true });
+  if (prompt !== rl) prompt.on("SIGINT", () => process.exit(130)); // undecided: the next run here says so
+  const answer = await prompt.question(ui.c.amber("  Keep these edits? [Y/n] ")).catch(() => "");
+  if (prompt !== rl) prompt.close();
+  if (!/^\s*n/i.test(answer)) return snapshot.keep();
+  for (const l of rollbackLines(snapshot.rollback(), ui.c)) ui.line(l);
+  result.messages.push({ role: "user", content: "The user rolled back all of your edits from this task." });
+}
+
+const unfinished = Snapshot.list(cwd).find((s) => s.interrupted);
+if (unfinished) {
+  ui.line(ui.c.amber(`  An earlier run here was interrupted after editing ${unfinished.paths.join(", ")}. Undo it with: tern rollback`));
+  unfinished.keep(); // say it once; it can still be rolled back
 }
 
 if (!interactive) {
@@ -247,8 +290,8 @@ if (!interactive) {
 
 ui.banner({ version: VERSION, model, provider: where, memory: memoryOn, cwd });
 ui.line(ui.c.dim("  Describe a task. /help for commands, Ctrl+C stops a run, /exit leaves."));
-const rl = createInterface({ input: process.stdin, output: process.stderr, terminal: true });
-rl.on("SIGINT", () => (active ? active.abort(new Error("interrupted")) : rl.close())); // readline takes Ctrl+C itself
+rl = createInterface({ input: process.stdin, output: process.stderr, terminal: true });
+rl.on("SIGINT", () => (active ? active.abort(new Error("interrupted")) : rl!.close())); // readline takes Ctrl+C itself
 process.stdin.on("keypress", (_s: string, key?: { name?: string }) => {
   if (key?.name === "escape" && active) active.abort(new Error("interrupted"));
 });

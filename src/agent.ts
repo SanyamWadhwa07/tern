@@ -9,6 +9,7 @@ import type { Llm, Message, ToolCall, Usage } from "./llm.ts";
 import type { EditStrategy } from "./edit/strategy.ts";
 import { editSpec, systemPrompt, tools } from "./prompt.ts";
 import { repairCalls, type RawCall } from "./repair.ts";
+import { ShellWatch, type Snapshot } from "./snapshot.ts";
 import { runTool } from "./tools.ts";
 
 // Every event carries what a training set needs: the model's raw output next to its repaired form,
@@ -43,6 +44,7 @@ export type RunOptions = {
   now?: () => number; // clock, for tests
   contextLimit?: number; // estimated tokens; past 70% the oldest tool outputs are trimmed to 50%
   notesFile?: string; // the agent's own notes, shown again whenever the context is trimmed
+  snapshot?: Snapshot; // saves originals before each edit, so the run can be rolled back
   edit?: EditStrategy; // how the model changes files; line anchors when not given
   selfCheck?: boolean; // default true: with no checks, send done back once if nothing ran since the last edit
   recall?: () => Promise<string>; // long-term memory for this task (Sapwood); "" when there is none
@@ -77,6 +79,7 @@ const NUDGE = "No tool call found. Call a tool to make progress, or call done if
 
 export async function run(o: RunOptions): Promise<RunResult> {
   const guard = new Guard(o.cwd, o.protect);
+  const watch = o.snapshot && new ShellWatch(o.cwd);
   const maxTurns = o.maxTurns ?? 50;
   const emit = o.onEvent ?? (() => {});
   const budget = new Budget({ timeLimitMs: o.timeLimitMs, tokenLimit: o.tokenLimit }, o.now);
@@ -155,14 +158,14 @@ export async function run(o: RunOptions): Promise<RunResult> {
     ];
     messages.push({ role: "assistant", content: reply.text || null, tool_calls: toolCalls });
     let looping = false;
-    const watch = (name: string, args: unknown, out: string) => {
+    const track = (name: string, args: unknown, out: string) => {
       const l = loops.record(name, args, out);
       if (l.note) loopNotes.push(l.note);
       if (l.stop) looping = true;
     };
     for (const b of r.bad) {
       messages.push({ role: "tool", tool_call_id: b.id, content: `error: ${b.error}` });
-      watch(b.name, "unrepairable", b.error);
+      track(b.name, "unrepairable", b.error);
     }
 
     // Every tool_call id gets an answer, even calls left unrun, so messages.json stays valid chat format.
@@ -176,10 +179,10 @@ export async function run(o: RunOptions): Promise<RunResult> {
       }
       if (call.name !== "done") {
         emit({ type: "call", turn, id: call.id, name: call.name, args: call.args });
-        const out = await runTool(call, { cwd: o.cwd, guard, signal: o.signal, edit: o.edit });
+        const out = await runTool(call, { cwd: o.cwd, guard, signal: o.signal, edit: o.edit, snapshot: o.snapshot, watch, notesFile: o.notesFile });
         emit({ type: "tool", turn, id: call.id, name: call.name, args: call.args, result: out });
         messages.push({ role: "tool", tool_call_id: call.id, content: out });
-        watch(call.name, call.args, out);
+        track(call.name, call.args, out);
         if (call.name === "bash") ranSinceEdit = true;
         if (call.name === "edit" && !out.startsWith("error:")) [ranSinceEdit, askedForEvidence] = [false, false];
         continue;

@@ -24,9 +24,11 @@ async function serve(steps: Step[]) {
   return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`, close: () => server.close() };
 }
 
+const TERN_CONFIG = join(mkdtempSync(join(tmpdir(), "tern-cfg-")), "config.json"); // snapshots go next to it
+
 const node = (script: string, args: string[]) =>
   new Promise<{ code: number | null; stderr: string; stdout: string }>((resolve) => {
-    const child = spawn(process.execPath, ["--experimental-strip-types", "--disable-warning=ExperimentalWarning", script, ...args], { env: { ...process.env, TERN_API_KEY: "", OPENROUTER_API_KEY: "" } });
+    const child = spawn(process.execPath, ["--experimental-strip-types", "--disable-warning=ExperimentalWarning", script, ...args], { env: { ...process.env, TERN_CONFIG, TERN_API_KEY: "", OPENROUTER_API_KEY: "" } });
     let stdout = "";
     let stderr = "";
     child.stdout.on("data", (d) => (stdout += d));
@@ -87,6 +89,23 @@ test("a run writes a training-ready trajectory, transcript and result, and takes
   assert.deepEqual([result.label.passed, result.label.reward, result.label.source, result.label.falseDone], [false, 0, "harbor", true]);
   const last = jsonl(join(logDir, "trajectory.jsonl")).at(-1);
   assert.deepEqual([last.type, last.runId, last.falseDone], ["label", runId, true]);
+});
+
+test("without a terminal to ask, edits are kept, and `tern rollback` undoes them later", async () => {
+  const cwd = mkdtempSync(join(tmpdir(), "tern-run-"));
+  writeFileSync(join(cwd, "notes.txt"), "draft\n");
+  const server = await serve([{ calls: [{ name: "edit", args: { path: "notes.txt", text: "final" } }] }, { calls: [{ name: "done", args: { summary: "ok" } }] }]);
+  try {
+    const r = await node("src/cli.ts", ["--model", "m", "--base-url", server.url, "--cwd", cwd, "--log-dir", join(cwd, "log"), "--no-self-check", "Finish it."]);
+    assert.equal(r.code, 0, r.stderr);
+    assert.match(r.stderr, /notes\.txt \(\+1 −1\)\n\s+line 1\n\s+- draft\n\s+\+ final\n\s+Edits kept\. Undo them with: tern rollback/);
+  } finally {
+    server.close();
+  }
+  assert.equal(readFileSync(join(cwd, "notes.txt"), "utf8"), "final\n");
+  assert.match((await node("src/cli.ts", ["rollback", "--cwd", cwd])).stdout, /Rolled back 1 file: notes\.txt/);
+  assert.equal(readFileSync(join(cwd, "notes.txt"), "utf8"), "draft\n");
+  assert.match((await node("src/cli.ts", ["rollback", "--cwd", cwd])).stderr, /^Nothing to roll back/);
 });
 
 test("label refuses unclear input", async () => {
