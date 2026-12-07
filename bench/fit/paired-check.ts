@@ -3,11 +3,12 @@
 // file and the bug, and must fix it with one edit call. The same items run under all three edit
 // strategies (paired), and an edit counts only if the file comes back byte-for-byte as the original.
 //
-//   node --experimental-strip-types bench/fit/paired-check.ts [--items 20] [--base-url URL] [--model ID] [--out FILE]
+//   node --experimental-strip-types bench/fit/paired-check.ts [--items 20] [--provider ID | --base-url URL] [--model ID] [--out FILE]
 //   node --experimental-strip-types bench/fit/paired-check.ts --summary [--out FILE]
 //
 // Items come from a pinned commit of this repo's own source (the development pool), chosen with a
-// fixed seed. Finished (item, strategy) pairs are skipped, so an interrupted run resumes.
+// fixed seed. Finished (item, strategy) pairs are skipped, so an interrupted run resumes. A request that
+// fails (a rate limit, a stalled server) says nothing about the model: the run stops and nothing is scored.
 import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
@@ -16,6 +17,7 @@ import { splitLines } from "../../src/anchors.ts";
 import { STRATEGIES, type EditStrategy } from "../../src/edit/strategy.ts";
 import { Llm } from "../../src/llm.ts";
 import { editSpec, editTool } from "../../src/prompt.ts";
+import { findProvider, keyFor, loadConfig } from "../../src/providers.ts";
 import { repairCalls } from "../../src/repair.ts";
 
 const POOL_COMMIT = "33f2d61";
@@ -122,13 +124,16 @@ function summary(file: string) {
 }
 
 if (import.meta.main ?? process.argv[1]?.endsWith("paired-check.ts")) {
-  const { values: v } = parseArgs({ options: { items: { type: "string" }, "base-url": { type: "string" }, model: { type: "string" }, out: { type: "string" }, summary: { type: "boolean" } } });
+  const { values: v } = parseArgs({ options: { items: { type: "string" }, provider: { type: "string" }, "base-url": { type: "string" }, model: { type: "string" }, out: { type: "string" }, summary: { type: "boolean" } } });
   const out = v.out ?? "bench/fit/results/day1-qwen3.5-9b-q4km.jsonl";
   if (v.summary) {
     summary(out);
     process.exit(0);
   }
-  const baseUrl = v["base-url"] ?? "http://127.0.0.1:8080/v1";
+  const provider = findProvider(v.provider ?? "local")!;
+  const baseUrl = v["base-url"] ?? provider.baseUrl;
+  const apiKey = keyFor(provider, loadConfig());
+  const thinking = v.provider ? 3000 : 0; // hosted models think before they call; the local run capped that at the server
   const model = v.model ?? "qwen3.5-9b";
   const items = makeItems(Number(v.items ?? 20), (f) => execFileSync("git", ["show", `${POOL_COMMIT}:${f}`], { encoding: "utf8" }));
   mkdirSync(dirname(out), { recursive: true });
@@ -139,8 +144,8 @@ if (import.meta.main ?? process.argv[1]?.endsWith("paired-check.ts")) {
     for (let k = 0; k < order.length; k++) {
       const s = order[(i + k) % order.length]; // rotate the order so no strategy always runs first
       if (done.has(`${item.id}|${s.id}`)) continue;
-      const maxTokens = s.id === "whole" ? Math.ceil(item.mutated.length / 2.5) + 400 : 900;
-      const llm = new Llm({ baseUrl, model, temperature: 0.2, maxTokens, idleMs: 900_000, retries: 1 });
+      const maxTokens = thinking + (s.id === "whole" ? Math.ceil(item.mutated.length / 2.5) + 400 : 900);
+      const llm = new Llm({ baseUrl, model, apiKey, api: provider.api, temperature: 0.2, maxTokens, idleMs: v.provider ? 180_000 : 900_000, retries: v.provider ? 4 : 1 });
       const t0 = Date.now();
       let row: Row;
       try {
@@ -148,7 +153,8 @@ if (import.meta.main ?? process.argv[1]?.endsWith("paired-check.ts")) {
         const r = score(item, s, reply);
         row = { item: item.id, strategy: s.id, lines, called: r.called, applied: r.applied, correct: r.correct, kind: r.kind, prompt: reply.usage.prompt, completion: reply.usage.completion, ms: Date.now() - t0, finish: reply.finish };
       } catch (e) {
-        row = { item: item.id, strategy: s.id, lines, called: false, applied: false, correct: false, kind: `error: ${(e as Error).message.slice(0, 80)}`, prompt: 0, completion: 0, ms: Date.now() - t0 };
+        console.error(`Stopped at ${item.id} ${s.id}: ${(e as Error).message.slice(0, 300)}\nRun the same command again to go on.`);
+        process.exit(1);
       }
       appendFileSync(out, JSON.stringify(row) + "\n");
       console.log(`${String(i + 1).padStart(2)}/${items.length} ${item.id.padEnd(14)} ${s.id.padEnd(8)} ${row.correct ? "correct" : row.kind.padEnd(12)} ${row.completion} tokens ${Math.round(row.ms / 1000)} s`);

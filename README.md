@@ -27,7 +27,8 @@ Tern is a harness for those models, and it reports what each part is worth when 
 the parts that turned out to add nothing (see [Results](#results)).
 
 **Status:** version 0.3.1 is released ([changes](CHANGELOG.md)), with a [control center](#several-sessions-at-once)
-for several sessions at once. Next is 0.4: measured profiles for each model.
+for several sessions at once. Next is 0.4: real tasks from a
+public benchmark.
 
 ## Run it
 
@@ -111,7 +112,7 @@ afterwards with `npm run label -- <log-dir> --passed|--failed`. Details:
   repaired form, so the model sees well-formed calls.
 - **Three ways to edit a file.** `replace` (the default) sends the exact old text and the new text,
   `whole` rewrites the file, and `anchor` names lines by the tags `read` shows (`12:a3`). Pick one with
-  `--edit`. Anchors were Tern 0.1's only format; [a check on a 9B model](#results) changed the default.
+  `--edit`. Anchors were Tern 0.1's only format; [a check on small models](#results) changed the default.
   When find-and-replace keeps failing on a small file, even after reading it again, the model may send
   that one file whole.
 - **"Done" is a claim, checked.** A `done` call runs the task's checks. If one fails, the model
@@ -140,18 +141,20 @@ afterwards with `npm run label -- <log-dir> --passed|--failed`. Details:
 
 ## Results
 
-**How a small model edits best: find-and-replace.** Qwen3.5-9B (Q4_K_M, on a 4 GB laptop GPU) got the same
-20 one-line bugs, planted in Tern's own source, once per edit method:
+**How small models edit best: find-and-replace.** Four models got the same 20 one-line bugs, planted in
+Tern's own source, once per edit method. Correct edits out of 20:
 
-| Method | Correct | 95% interval | Output tokens per edit |
+| Model | Find-and-replace (the default) | Whole file | Line anchors (Tern 0.1) |
 |---|---|---|---|
-| Find-and-replace (`replace`, the default) | 20 of 20 | 84-100% | 279 |
-| Whole file (`whole`) | 20 of 20 | 84-100% | 1,448 |
-| Line anchors (`anchor`, Tern 0.1's only format) | 1 of 20 | 1-24% | 316 |
+| Qwen3.5-9B, on a 4 GB laptop GPU | **20** | **20** | 1 |
+| Laguna XS 2.1 | **20** | 15 | 0 |
+| Nemotron 3.5 Lightning 30B | **17** | 12 | 2 |
+| Nemotron 3.5 Bolt E4B | 7 | **12** | 1 |
 
-All 19 anchor failures were rejected as badly formed. This is one model and single edits where the prompt names
-the bug, not whole tasks. The score of every edit is in [`bench/fit/results`](bench/fit/results), and
-`node --experimental-strip-types bench/fit/paired-check.ts --summary` prints the totals.
+Tern 0.4 was going to pick a format for each model. No format clearly beat find-and-replace on any of them
+(Bolt E4B: p = 0.23, and part of its low score is the server losing arguments), so that was not built. These
+are single edits where the prompt names the bug, not whole tasks. Intervals, tokens and limits:
+[`bench/fit/`](bench/fit/README.md).
 
 **Terminal-Bench 2.0, Qwen3.5-9B on a 4 GB laptop GPU: 0 of 7 solved, all 7 out of time.** The model
 wrote 3 to 5 tokens a second, so the run was stopped; it says more about the laptop than the harness. A
@@ -187,7 +190,7 @@ had nothing to send back. The run was stopped early, at 23 of 36. Details:
 
 ## Next
 
-1. **0.4, measured profiles:** which edit format suits which model, if a first check shows it matters.
+1. **0.4, real tasks:** 20 public JavaScript exercises, to measure how often small models solve them with Tern.
 2. **0.5, subagents:** a lead session that hands out sub-tasks, measured against a single agent.
 
 ## Name
