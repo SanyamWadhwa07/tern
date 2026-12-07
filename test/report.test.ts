@@ -77,10 +77,10 @@ test("doctor contacts only local servers and providers with a key", async () => 
     });
     const line = (id: string) => lines.find((l) => l.startsWith(`${id} `));
     assert.deepEqual(asked.sort(), ["127.0.0.1", "127.0.0.1", "api.groq.com", "integrate.api.nvidia.com"]);
-    assert.equal(line("groq"), "groq       ready, 2 models · verified live 2026-12-07 with q");
-    assert.equal(line("nvidia"), "nvidia     key set, but HTTP 401 · not verified live");
-    assert.equal(line("local"), "local      not running · not verified live");
-    assert.equal(line("anthropic"), "anthropic  no key · not verified live");
+    assert.equal(line("groq"), "groq       ready, 2 models, verified live 2026-12-07 with q");
+    assert.equal(line("nvidia"), "nvidia     key set, but HTTP 401, not verified live");
+    assert.equal(line("local"), "local      not running, not verified live");
+    assert.equal(line("anthropic"), "anthropic  no key, not verified live");
   } finally {
     Object.assign(process.env, saved);
   }

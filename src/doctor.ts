@@ -62,11 +62,12 @@ export async function doctorLines(config: Config, list: typeof listModels = list
       const live = config.verified?.[p.id];
       const tested = live ? `verified live ${live.at.slice(0, 10)} with ${live.model}` : "not verified live";
       const key = keyFor(p, config);
-      if (p.keyEnv.length && !key) return `${p.id.padEnd(10)} no key · ${tested}`;
+      if (p.keyEnv.length && !key) return `${p.id.padEnd(10)} no key, ${tested}`;
       try {
-        return `${p.id.padEnd(10)} ready, ${(await list(p.baseUrl, key, p.api)).length} models · ${tested}`;
+        const modelCount = (await list(p.baseUrl, key, p.api)).length;
+        return `${p.id.padEnd(10)} ready, ${modelCount} ${modelCount === 1 ? "model" : "models"}, ${tested}`;
       } catch (e) {
-        return `${p.id.padEnd(10)} ${p.keyEnv.length ? `key set, but ${(e as Error).message}` : "not running"} · ${tested}`;
+        return `${p.id.padEnd(10)} ${p.keyEnv.length ? `key set, but ${(e as Error).message}` : "not running"}, ${tested}`;
       }
     }),
   );
