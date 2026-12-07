@@ -25,7 +25,7 @@ const sum = (n: number[]) => n.reduce((a, b) => a + b, 0);
 const rejected = (r: PastRun) => sum(Object.values(r.metrics?.edits.rejected ?? {}));
 const edits = (r: PastRun) => (r.metrics?.edits.applied ?? 0) + rejected(r);
 const tokens = (r: PastRun) => r.usage.prompt + r.usage.completion;
-const k = (n: number) => (n < 1000 ? String(n) : `${(n / 1000).toFixed(1)}k`);
+const k = (n: number) => (n < 1000 ? String(n) : n < 1_000_000 ? `${(n / 1000).toFixed(1)}k` : `${(n / 1_000_000).toFixed(1)}M`);
 const time = (ms: number) => (ms < 60_000 ? `${Math.round(ms / 1000)}s` : `${Math.floor(ms / 60_000)}m${String(Math.floor((ms % 60_000) / 1000)).padStart(2, "0")}`);
 const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 

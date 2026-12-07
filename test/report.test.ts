@@ -46,6 +46,12 @@ test("report: newest runs first, then totals per model", () => {
   assert.deepEqual(reportLines([]), ["No runs yet."]);
 });
 
+test("report: a million tokens and up shows as M, not k", () => {
+  const big = past({ usage: { prompt: 1_233_500, completion: 1000 } });
+  const lines = reportLines([big]);
+  assert.match(lines[1], /done +5 +1\.2M/);
+});
+
 test("doctor --live: passes a model that answers, calls the tool and uses its result", async () => {
   const llm = (m: ReturnType<typeof scriptedModel>) => new Llm({ baseUrl: "http://fake/v1", model: "m", fetch: m.fetch, retries: 0 });
   const good = scriptedModel([{ text: "OK" }, { calls: [{ name: "read", args: { path: "note.txt" } }] }, { text: "It says kittiwake." }]);
