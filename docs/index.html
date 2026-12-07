@@ -106,7 +106,7 @@
         <div class="rows">
           <div class="row"><span class="fail">Long prompts crowd a small context.</span><div><h3>A short prompt</h3><p>System prompt and four tool schemas: 657 tokens, held there by a test.</p></div></div>
           <div class="row"><span class="fail">Tool calls arrive in the wrong shape.</span><div><h3>Repaired in code</h3><p>Fenced JSON, trailing commas, XML calls in the text, <code>cmd</code> for <code>command</code>. Fixed without asking again; every fix is logged.</p></div></div>
-          <div class="row"><span class="fail">Edits need old code retyped exactly.</span><div><h3>Line anchors</h3><p>Lines read as <code>12:a3|text</code>. Edits name the anchor, and an edit on a stale view is refused with the current lines.</p></div></div>
+          <div class="row"><span class="fail">Some edit formats trip the model.</span><div><h3>Edits it gets right</h3><p>Find-and-replace: 20 of 20 test edits right on a 9B model. Tern 0.1's line anchors: 1 of 20.</p></div></div>
           <div class="row"><span class="fail">"Done" when it is not.</span><div><h3>A gate on done</h3><p>Done runs the checks first. When the tests are hidden, done is sent back once if nothing ran since the last edit.</p></div></div>
           <div class="row"><span class="fail">Editing the tests until they pass.</span><div><h3>Read-only tests</h3><p>Edit refuses protected files, and a shell command that changes them is undone straight after.</p></div></div>
           <div class="row"><span class="fail">Running out of time, or going in circles.</span><div><h3>A budget the model can see</h3><p>Notes at 75% and 90% of a time or token limit, a clean stop at 100%, and a stop when one call keeps giving one result.</p></div></div>
@@ -131,7 +131,7 @@
       <div class="label">Models and keys</div>
       <div>
         <h2>Bring any model. Free ones first.</h2>
-        <p class="intro">Every provider speaks the same API. A key is typed hidden and saved to a file only you can read; an environment variable always wins.</p>
+        <p class="intro">Local servers, Groq, Claude, OpenAI and more. A key is typed hidden and saved to a file only you can read; an environment variable always wins.</p>
         <div class="providers">
           <div class="glass"><span class="k">no key</span><h3>On your machine</h3><p>llama.cpp, LM Studio, vLLM or Ollama. Tern asks the server which model it runs.</p></div>
           <div class="glass"><span class="k">free tier</span><h3>Groq, Google, NVIDIA</h3><p><code>tern key groq</code>, then <code>tern use groq &lt;model&gt;</code>.</p></div>

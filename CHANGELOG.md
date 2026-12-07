@@ -6,8 +6,12 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-07
+
 ### Added
 
+- A terminal interface with live diffs, interactive sessions (Esc interrupts), and API keys typed hidden
+  and saved with `tern key`.
 - Rollback. A run's edits are shown as one diff at the end, to keep or undo (`--yes` keeps them), and
   `tern rollback` undoes the last run in a folder later, also after a crash. A file is put back only if
   it still holds what Tern wrote. In a git repo, files changed by shell commands are listed, not undone.
@@ -17,7 +21,14 @@ All notable changes are documented here. The format follows
 - `tern report`: past runs with their turns, tokens, time and rejected edits, then totals per model.
 - `tern doctor`: what is set up. `--live` sends one provider 3 small requests and remembers the result.
 - Two more ways to edit a file behind the same interface as line anchors: replace exact text, and
-  write the whole file.
+  write the whole file. After repeated failed replace edits on a small file, the model may send that
+  file whole.
+- Shell commands that cannot be undone or that reach other people (deleting folders, `git push`,
+  `git reset --hard`, `sudo` and a few more) ask first, and do not run when nobody can answer. `--yes`
+  runs them.
+- With no checks given, a `done` right after an edit is sent back once if nothing was run since.
+- Measurements: 20 paired edits under each edit method, and the gate experiment, stopped at 23 of 36
+  trials with no gain.
 
 ### Changed
 
@@ -29,6 +40,14 @@ All notable changes are documented here. The format follows
 - OpenRouter's `usage` field is sent only to OpenRouter.
 - `messages.json` lists the tools the run really used, not always the default ones.
 - From the command line, `edit` refuses paths outside the working directory.
+- On Windows, commands run in Git Bash when Git is installed, otherwise in cmd.exe as before.
+- On Groq, the context limit is 7,000 unless set, to fit the free tier.
+- Searches sent to a tool that does not exist, or to `read`, run as `grep`.
+
+### Fixed
+
+- A tool call that Groq rejects is repaired or answered. It used to end the run.
+- Whole-file writes keep a file's Windows line endings.
 
 ## [0.1.0] - 2026-11-26
 

@@ -20,14 +20,14 @@
 </p>
 
 Coding agents are built and tuned for frontier models. Open-weight models of 35B or smaller lose
-points to the harness itself: long system prompts, tool calls in a format the model fumbles, edits
-that need old text retyped exactly, and "done" taken on the model's word.
+points to the harness itself: long system prompts, tool calls and edits in a format the model fumbles,
+and "done" taken on the model's word.
 
 Tern is a harness for those models, and it reports what each part is worth when measured, including
 the parts that turned out to add nothing (see [Results](#results)).
 
-**Status:** version 0.1.0 is released. Version 0.2 is in progress: three ways to edit a file behind one
-interface, rollback of a run's edits, and more providers.
+**Status:** version 0.2.0 is released ([changes](CHANGELOG.md)). Next is 0.3: several sessions at once,
+each in its own git worktree.
 
 ## Run it
 
