@@ -7,7 +7,7 @@ import { Budget, LoopDetector } from "./budget.ts";
 import { estimateTokens, trimContext } from "./context.ts";
 import { Guard, judgeClaim, type Claim } from "./gate.ts";
 import type { Llm, Message, ToolCall, Usage } from "./llm.ts";
-import type { EditStrategy } from "./edit/strategy.ts";
+import type { EditStrategy, FailureKind } from "./edit/strategy.ts";
 import { editSpec, systemPrompt, tools } from "./prompt.ts";
 import { repairCalls, type RawCall } from "./repair.ts";
 import { ShellWatch, type Snapshot } from "./snapshot.ts";
@@ -56,6 +56,14 @@ export type RunOptions = {
   signal?: AbortSignal;
 };
 
+/** Where a run's time went and how its edits fared. */
+export type TaskMetrics = {
+  ms: number;
+  modelMs: number; // waiting for the model
+  commands: number;
+  edits: { strategy: EditStrategy["id"]; applied: number; rejected: Partial<Record<FailureKind | "refused", number>> };
+};
+
 export type RunResult = {
   status: "done" | "max_turns" | "time_limit" | "token_limit" | "loop" | "error";
   turns: number;
@@ -64,6 +72,7 @@ export type RunResult = {
   repairs: number; // fixes applied to calls
   badCalls: number; // calls that could not be repaired
   error?: string;
+  metrics: TaskMetrics;
   messages: Message[]; // the whole conversation in OpenAI chat format, as last sent to the model
 };
 
@@ -95,12 +104,20 @@ export async function run(o: RunOptions): Promise<RunResult> {
     ...(o.history ?? []),
     { role: "user", content: memory ? `${o.task}\n\n${MEMORY_HEADER}\n${memory}` : o.task },
   ];
-  const result: RunResult = { status: "max_turns", turns: 0, claims: [], usage: { prompt: 0, completion: 0 }, repairs: 0, badCalls: 0, messages };
+  const t0 = performance.now();
+  const metrics: TaskMetrics = { ms: 0, modelMs: 0, commands: 0, edits: { strategy: o.edit?.id ?? "anchor", applied: 0, rejected: {} } };
+  const onEdit = (failed?: FailureKind | "refused") => {
+    if (failed) metrics.edits.rejected[failed] = (metrics.edits.rejected[failed] ?? 0) + 1;
+    else metrics.edits.applied++;
+  };
+  const result: RunResult = { status: "max_turns", turns: 0, claims: [], usage: { prompt: 0, completion: 0 }, repairs: 0, badCalls: 0, metrics, messages };
   const TOOLS = tools(o.edit);
   emit({ type: "start", system: messages[0].content as string, tools: TOOLS, task: o.task });
   if (memory) emit({ type: "memory", text: memory });
   const end = (status: RunResult["status"]) => {
     result.status = status;
+    metrics.ms = Math.round(performance.now() - t0);
+    metrics.modelMs = Math.round(metrics.modelMs);
     emit({ type: "end", status, turns: result.turns });
     return result;
   };
@@ -126,11 +143,14 @@ export async function run(o: RunOptions): Promise<RunResult> {
 
     result.turns = turn;
     let reply;
+    const asked = performance.now();
     try {
       reply = await o.llm.chat(messages, TOOLS, o.signal, o.onText);
     } catch (e) {
       result.error = (e as Error).message;
       return end("error");
+    } finally {
+      metrics.modelMs += performance.now() - asked;
     }
     result.usage.prompt += reply.usage.prompt;
     result.usage.completion += reply.usage.completion;
@@ -183,11 +203,11 @@ export async function run(o: RunOptions): Promise<RunResult> {
       }
       if (call.name !== "done") {
         emit({ type: "call", turn, id: call.id, name: call.name, args: call.args });
-        const out = await runTool(call, { cwd: o.cwd, guard, signal: o.signal, edit: o.edit, snapshot: o.snapshot, watch, notesFile: o.notesFile });
+        const out = await runTool(call, { cwd: o.cwd, guard, signal: o.signal, edit: o.edit, onEdit, snapshot: o.snapshot, watch, notesFile: o.notesFile });
         emit({ type: "tool", turn, id: call.id, name: call.name, args: call.args, result: out });
         messages.push({ role: "tool", tool_call_id: call.id, content: out });
         track(call.name, call.args, out);
-        if (call.name === "bash") ranSinceEdit = true;
+        if (call.name === "bash") (ranSinceEdit = true), metrics.commands++;
         if (call.name === "edit" && !out.startsWith("error:")) [ranSinceEdit, askedForEvidence] = [false, false];
         continue;
       }

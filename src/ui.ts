@@ -249,7 +249,7 @@ function summarize(name: string, args: unknown): string {
   const a = (args ?? {}) as Record<string, unknown>;
   if (name === "bash") return String(a.command ?? "");
   if (name === "read") return String(a.path ?? "") + (a.offset ? `:${a.offset}` : "");
-  if (name === "edit") return `${a.path} ${a.start ? `at ${a.start}` : a.after !== undefined ? `after ${a.after}` : "(whole file)"}`;
+  if (name === "edit") return `${a.path}${a.old ? "" : a.start ? ` at ${a.start}` : a.after !== undefined ? ` after ${a.after}` : " (whole file)"}`;
   return "";
 }
 
@@ -269,8 +269,15 @@ export function resultLines(name: string, result: string, c: typeof PAINT): stri
     // Only the lines the edit wrote get a "+"; the two lines of context around them stay plain.
     const range = /lines (\d+)-(\d+)/.exec(lines[0]);
     const [from, to] = range ? [+range[1], +range[2]] : [0, -1];
-    const cut = lines.indexOf("replaced:");
-    const shown = lines.slice(1, cut < 0 ? undefined : cut).filter((l) => /^\d+:[0-9a-f]{2}\|/.test(l)).slice(0, 10);
+    const cut = lines.lastIndexOf("replaced:");
+    // Anchored lines carry their number; plain ones start two lines above the edit.
+    const shown = lines
+      .slice(1, cut < 0 ? undefined : cut)
+      .map((l, i) => {
+        const tag = /^(\d+):[0-9a-f]{2}\|/.exec(l);
+        return tag ? { n: +tag[1], text: l.slice(tag[0].length) } : { n: Math.max(1, from - 2) + i, text: l };
+      })
+      .slice(0, 10);
     const removed = cut < 0 ? [] : lines.slice(cut + 1).filter((l) => l.startsWith("-")).map((l) => l.slice(1));
     const added = Math.max(0, to - from + 1);
     const width = Math.max(40, (process.stderr.columns || 110) - 14);
@@ -281,9 +288,9 @@ export function resultLines(name: string, result: string, c: typeof PAINT): stri
     const num = (n: number | string) => c.dim(String(n).padStart(4));
     const body: string[] = [];
     for (const l of shown) {
-      const n = parseInt(l, 10);
+      const { n, text } = l;
       if (n === from) for (const r of removed) body.push(`  ${num("")} ${c.coral(`- ${code(r)}`)}`); // old lines, where the new ones start
-      body.push(`  ${num(n)} ${n >= from && n <= to ? c.sea(`+ ${code(l.replace(/^\d+:[0-9a-f]{2}\|/, ""))}`) : c.dim(`  ${code(l.replace(/^\d+:[0-9a-f]{2}\|/, ""))}`)}`);
+      body.push(`  ${num(n)} ${n >= from && n <= to ? c.sea(`+ ${code(text)}`) : c.dim(`  ${code(text)}`)}`);
     }
     const file = /^edited (.+?), /.exec(lines[0])?.[1] ?? "";
     return [pipe + c.sea(`edited ${file}`) + c.dim(` (+${added} −${removed.length})`), ...body];

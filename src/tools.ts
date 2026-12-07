@@ -3,7 +3,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { splitLines } from "./anchors.ts";
-import { anchor, type EditStrategy } from "./edit/strategy.ts";
+import { anchor, type EditStrategy, type FailureKind } from "./edit/strategy.ts";
 import type { Guard } from "./gate.ts";
 import type { Call } from "./repair.ts";
 import { clip, runCommand } from "./shell.ts";
@@ -14,6 +14,7 @@ export type ToolContext = {
   guard: Guard;
   signal?: AbortSignal;
   edit?: EditStrategy;
+  onEdit?: (failed?: FailureKind | "refused") => void; // every edit call: how it failed, or nothing when it applied
   snapshot?: Snapshot; // makes edits undoable and keeps them inside the workspace
   watch?: ShellWatch; // notes which files shell commands change
   notesFile?: string; // the agent's own notes: outside the workspace, never part of a rollback
@@ -40,14 +41,21 @@ function edit(ctx: ToolContext, a: Record<string, unknown>): string {
   const s = ctx.edit ?? anchor;
   const path = String(a.path);
   const file = resolve(ctx.cwd, path);
-  if (ctx.guard.isProtected(file)) return `error: ${path} is protected and read-only. Fix the code, not the tests or checks.`;
+  if (ctx.guard.isProtected(file)) return ctx.onEdit?.("refused"), `error: ${path} is protected and read-only. Fix the code, not the tests or checks.`;
   const r = s.apply(existsSync(file) ? readFileSync(file, "utf8") : null, a);
-  if (!r.ok) return `error: ${r.error}`;
-  if (ctx.snapshot && !(ctx.notesFile && file === resolve(ctx.notesFile))) ctx.snapshot.write(file, r.text);
-  else {
+  if (!r.ok) return ctx.onEdit?.(r.kind), `error: ${r.error}`;
+  if (ctx.snapshot && !(ctx.notesFile && file === resolve(ctx.notesFile))) {
+    try {
+      ctx.snapshot.write(file, r.text);
+    } catch (e) {
+      ctx.onEdit?.("refused");
+      throw e;
+    }
+  } else {
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file, r.text);
   }
+  ctx.onEdit?.();
   const lines = splitLines(r.text).lines;
   const shown = s.view(lines, r.from - 2, Math.min(Math.max(r.from, r.to) + 2, r.from + 40));
   if (lines.length === r.to - r.from + 1) return `wrote ${lines.length} lines to ${path}:\n${shown}`; // the whole file

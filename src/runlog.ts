@@ -24,6 +24,7 @@ export type RunMeta = {
   tokenLimit?: number;
   contextLimit?: number;
   startedAt: string;
+  task?: string;
 };
 
 export type Label = {
@@ -50,6 +51,11 @@ export function runLog(dir: string, meta: RunMeta) {
       write({ type: "end", status: r.status, turns: r.turns, usage: r.usage, repairs: r.repairs, badCalls: r.badCalls, claimedDone: claimed, error: r.error });
       writeFileSync(join(dir, "messages.json"), JSON.stringify({ format: FORMAT, runId: meta.runId, model: meta.model, tools: offered, messages }, null, 2));
       writeFileSync(join(dir, "result.json"), JSON.stringify({ format: FORMAT, ...meta, ...summary, claimedDone: claimed, label: null }, null, 2));
+    },
+    /** What the user decided about the edits, once they have. */
+    outcome(outcome: "kept" | "rolled_back" | "no_edits") {
+      const file = join(dir, "result.json");
+      writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), outcome }, null, 2));
     },
   };
 }

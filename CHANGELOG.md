@@ -14,6 +14,8 @@ All notable changes are documented here. The format follows
 - Providers: Claude through the Messages API, OpenAI (Codex models too) through the Responses API, and
   DeepSeek. The model's own thinking is sent back with tool results, as these APIs require. Tested
   offline only so far.
+- `tern report`: past runs with their turns, tokens, time and rejected edits, then totals per model.
+- `tern doctor`: what is set up. `--live` sends one provider 3 small requests and remembers the result.
 - Two more ways to edit a file behind the same interface as line anchors: replace exact text, and
   write the whole file.
 

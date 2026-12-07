@@ -66,8 +66,10 @@ export const replace: EditStrategy = {
   id: "replace",
   view: plain,
   apply(current, args) {
-    const oldText = String(args.old ?? "");
-    const newText = String(args.new ?? "");
+    // read shows plain "\n" lines, so that is what comes back, whatever the file itself uses.
+    const eol = (s: unknown) => (current?.includes("\r\n") ? String(s ?? "").replace(/\r?\n/g, "\r\n") : String(s ?? ""));
+    const oldText = eol(args.old);
+    const newText = eol(args.new);
     if (current === null) return oldText === "" ? whole({ text: newText }, null) : { ok: false, kind: "not_found", error: "the file does not exist. To create it, give only path and new." };
     if (oldText === "") return { ok: false, kind: "format", error: "old is empty. Give the exact text to replace, copied from the file." };
     const at = current.indexOf(oldText);
@@ -75,7 +77,9 @@ export const replace: EditStrategy = {
     if (current.indexOf(oldText, at + 1) >= 0) return { ok: false, kind: "ambiguous", error: "old appears more than once. Include more surrounding lines so it matches one place." };
     const text = current.slice(0, at) + newText + current.slice(at + oldText.length);
     const from = current.slice(0, at).split("\n").length;
-    return { ok: true, text, from, to: from + newText.split("\n").length - 1, removed: oldText.replace(/\n$/, "").split("\n") };
+    // Report whole lines, also when old was only part of one.
+    const count = (s: string) => s.split("\n").length - (oldText.endsWith("\n") && (s === "" || s.endsWith("\n")) ? 1 : 0);
+    return { ok: true, text, from, to: from + count(newText) - 1, removed: splitLines(current).lines.slice(from - 1, from - 1 + count(oldText)) };
   },
   prompt: {
     read: "show a file, or list a directory.",

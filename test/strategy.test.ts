@@ -22,7 +22,7 @@ test("all three strategies make the same fix", () => {
   for (const x of [a, r, w]) assert.ok(x.ok && x.text === fixed);
   assert.ok(a.ok && r.ok);
   assert.deepEqual([a.from, a.to, a.removed], [2, 2, ["  return a - b;"]]);
-  assert.deepEqual([r.from, r.to, r.removed], [2, 2, ["a - b"]]);
+  assert.deepEqual([r.from, r.to, r.removed], [2, 2, ["  return a - b;"]]);
 });
 
 test("failures are classified: format, not found, stale, ambiguous", () => {
@@ -34,6 +34,13 @@ test("failures are classified: format, not found, stale, ambiguous", () => {
   assert.equal(kind(replace.apply(src, { old: "a", new: "x" })), "ambiguous");
   assert.equal(kind(replace.apply(src, { old: "", new: "x" })), "format");
   assert.equal(kind(replace.apply(null, { old: "a", new: "x" })), "not_found");
+});
+
+test("replace works in a file with Windows line endings, and keeps them", () => {
+  const r = replace.apply("a\r\nb\r\nc\r\n", { old: "a\nb\n", new: "a\nB\nB2\n" });
+  assert.deepEqual(r, { ok: true, text: "a\r\nB\r\nB2\r\nc\r\n", from: 1, to: 3, removed: ["a", "b"] });
+  const gone = replace.apply("a\nb\nc\n", { old: "b\n", new: "" });
+  assert.deepEqual(gone, { ok: true, text: "a\nc\n", from: 2, to: 1, removed: ["b"] });
 });
 
 test("every strategy can create a file, and whole-file always ends with a newline", () => {
@@ -67,5 +74,5 @@ test("the agent loop works end to end with find-and-replace edits", async () => 
   const sent = m.requests[1].body;
   assert.equal(sent.messages.at(-1).content, src.trimEnd()); // read shows plain text, no line tags
   assert.deepEqual(Object.keys(sent.tools[1].function.parameters.properties), ["path", "old", "new"]);
-  assert.match(m.requests[2].body.messages.at(-1).content, /^edited math\.js, lines 2-2 now read:[\s\S]*replaced:\n-a - b$/);
+  assert.match(m.requests[2].body.messages.at(-1).content, /^edited math\.js, lines 2-2 now read:[\s\S]*replaced:\n- {2}return a - b;$/);
 });

@@ -3,17 +3,20 @@
 //   tern models              list the models the provider serves
 //   tern use <provider> [m]  set the default provider and model
 //   tern rollback            undo the edits of the last run in this folder
+//   tern report              past runs, and totals for each model
+//   tern doctor              what is set up; --live tests one provider
 // Every run writes trajectory.jsonl, messages.json, claims.jsonl and result.json under --log-dir.
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { createInterface, type Interface } from "node:readline/promises";
 import { parseArgs } from "node:util";
 import { run, type RunResult } from "./agent.ts";
+import { doctorLines, liveCheck } from "./doctor.ts";
 import { Llm, type Message } from "./llm.ts";
 import { defaultSapwood, hasSapwood, recallSapwood, reportSapwood } from "./memory.ts";
 import { configPath, findProvider, isLocal, keyFor, listModels, loadConfig, mask, PROVIDERS, saveConfig } from "./providers.ts";
+import { pastRuns, reportLines, runsHome } from "./report.ts";
 import { runLog } from "./runlog.ts";
 import { Snapshot } from "./snapshot.ts";
 import { reviewLines, rollbackLines, Ui } from "./ui.ts";
@@ -46,6 +49,8 @@ With a task, Tern works on it and exits. Without one, it opens an interactive se
   tern models               list the models your provider serves
   tern use <provider> [m]   make a provider and model the default
   tern rollback             undo the edits of the last run in this folder
+  tern report               past runs, and totals for each model
+  tern doctor [--live]      what is set up; --live sends one provider 3 small requests
 
 Keys come from TERN_API_KEY, the provider's own variable (OPENROUTER_API_KEY, GROQ_API_KEY,
 GEMINI_API_KEY, NVIDIA_API_KEY, DEEPSEEK_API_KEY, OPENAI_API_KEY, ANTHROPIC_API_KEY), or ${configPath()}. Local servers need none.`;
@@ -70,6 +75,7 @@ const { values: v, positionals } = parseArgs({
     "context-limit": { type: "string" },
     "no-self-check": { type: "boolean" },
     yes: { type: "boolean", short: "y" },
+    live: { type: "boolean" },
     "task-file": { type: "string" },
     cwd: { type: "string" },
     "log-dir": { type: "string" },
@@ -151,6 +157,17 @@ if (positionals[0] === "rollback" && positionals.length === 1) {
   process.exit(r.skipped.length ? 1 : 0);
 }
 
+if (positionals[0] === "report" && positionals.length === 1) {
+  process.stdout.write(`${reportLines(pastRuns()).join("\n")}\n`);
+  process.exit(0);
+}
+
+const doctor = positionals[0] === "doctor" && positionals.length === 1;
+if (doctor && !v.live) {
+  process.stdout.write(`${(await doctorLines(config)).join("\n")}\n`);
+  process.exit(0);
+}
+
 // ------------------------------------------------------------------ where the model is
 
 const provider = findProvider(v.provider ?? (v["base-url"] ? "" : config.provider ?? "local"));
@@ -176,6 +193,14 @@ if (!apiKey && !isLocal(baseUrl)) fail(`No API key for ${where}: set ${provider?
 let model = v.model ?? process.env.TERN_MODEL ?? (provider && provider.id === config.provider ? config.model : undefined);
 if (!model && isLocal(baseUrl)) model = (await listModels(baseUrl).catch(() => []))[0];
 if (!model) fail(`No model given: pass --model or set TERN_MODEL${isLocal(baseUrl) ? `, or start the local server at ${baseUrl}` : ""}.\n\n${USAGE}`);
+
+if (doctor) {
+  const steps = await liveCheck(new Llm({ baseUrl, model, apiKey, api: provider?.api, replayReasoning: provider?.replayReasoning, maxTokens: 2000 }));
+  for (const s of steps) process.stdout.write(`${s.ok ? "ok    " : "FAILED"} ${s.name}: ${s.detail}\n`);
+  const ok = steps.length === 3 && steps.every((s) => s.ok);
+  if (ok && provider && !v["base-url"]) saveConfig({ ...config, verified: { ...config.verified, [provider.id]: { model, at: new Date().toISOString() } } });
+  process.exit(ok ? 0 : 1);
+}
 
 const positive = (flag: string, value?: string) => {
   if (value === undefined) return undefined;
@@ -207,7 +232,7 @@ process.on("SIGINT", () => {
 });
 
 async function runTask(task: string, history: Message[]): Promise<RunResult> {
-  const logDir = resolve(v["log-dir"] ?? join(homedir(), ".tern", "runs", new Date().toISOString().replace(/[:.]/g, "-")));
+  const logDir = resolve(v["log-dir"] ?? join(runsHome(), new Date().toISOString().replace(/[:.]/g, "-")));
   const runId = randomUUID();
   const log = runLog(logDir, {
     runId,
@@ -222,6 +247,7 @@ async function runTask(task: string, history: Message[]): Promise<RunResult> {
     tokenLimit,
     contextLimit,
     startedAt: new Date().toISOString(),
+    task,
   });
   const snapshot = Snapshot.start(cwd);
   const reports: Promise<void>[] = [];
@@ -258,28 +284,30 @@ async function runTask(task: string, history: Message[]): Promise<RunResult> {
   await Promise.all(reports);
   log.finish(result);
   ui.summary(result, performance.now() - t0, logDir);
-  await review(snapshot, result);
+  log.outcome(await review(snapshot, result));
   return result;
 }
 
 /** Edits are already in place. Shows them as one diff and asks whether to keep them. */
-async function review(snapshot: Snapshot, result: RunResult) {
+async function review(snapshot: Snapshot, result: RunResult): Promise<"kept" | "rolled_back" | "no_edits"> {
   const lines = reviewLines(snapshot, ui.c);
   if (lines.length) ui.line();
   for (const l of lines) ui.line(l);
   const canAsk = !v.yes && process.stdin.isTTY && process.stderr.isTTY;
-  if (!snapshot.changes().length || !canAsk) {
+  const edited = snapshot.changes().length > 0;
+  if (!edited || !canAsk) {
     snapshot.keep();
-    if (snapshot.changes().length) ui.line(ui.c.dim("  Edits kept. Undo them with: tern rollback"));
-    return;
+    if (edited) ui.line(ui.c.dim("  Edits kept. Undo them with: tern rollback"));
+    return edited ? "kept" : "no_edits";
   }
   const prompt = rl ?? createInterface({ input: process.stdin, output: process.stderr, terminal: true });
   if (prompt !== rl) prompt.on("SIGINT", () => process.exit(130)); // undecided: the next run here says so
   const answer = await prompt.question(ui.c.amber("  Keep these edits? [Y/n] ")).catch(() => "");
   if (prompt !== rl) prompt.close();
-  if (!/^\s*n/i.test(answer)) return snapshot.keep();
+  if (!/^\s*n/i.test(answer)) return snapshot.keep(), "kept";
   for (const l of rollbackLines(snapshot.rollback(), ui.c)) ui.line(l);
   result.messages.push({ role: "user", content: "The user rolled back all of your edits from this task." });
+  return "rolled_back";
 }
 
 const unfinished = Snapshot.list(cwd).find((s) => s.interrupted);
