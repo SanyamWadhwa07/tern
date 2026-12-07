@@ -40,22 +40,26 @@ export function parseAnchor(s: string): { line: number; hash?: string } | undefi
 }
 
 export type Edit = { start?: string; end?: string; after?: string; text: string };
+/** Why an edit was refused: the call was malformed, its target does not exist, or the file changed since it was read. */
+export type EditFailure = "format" | "not_found" | "stale";
+type Refused = { ok: false; error: string; kind: EditFailure };
+const no = (kind: EditFailure, error: string): Refused => ({ ok: false, kind, error });
 
 /**
  * Applies one edit. Replace lines `start`..`end` with `text` (empty text deletes them), or insert
  * `text` after the `after` line. Returns the new file and the 1-based range that now holds `text`,
  * or an error the model can act on.
  */
-export function applyEdit(f: FileText, e: Edit): { ok: true; file: FileText; from: number; to: number } | { ok: false; error: string } {
+export function applyEdit(f: FileText, e: Edit): { ok: true; file: FileText; from: number; to: number } | Refused {
   const newLines = e.text === "" ? [] : splitLines(e.text).lines;
-  const check = (s: string, allowZero: boolean): number | string => {
+  const check = (s: string, allowZero: boolean): number | Refused => {
     const a = parseAnchor(s);
-    if (!a) return `"${s}" is not an anchor. Use the "12:a3" prefix that read shows.`;
+    if (!a) return no("format", `"${s}" is not an anchor. Use the "12:a3" prefix that read shows.`);
     if (a.line === 0 && allowZero) return 0;
-    if (a.line < 1 || a.line > f.lines.length) return `line ${a.line} does not exist; the file has ${f.lines.length} lines.`;
-    if (!a.hash) return `anchor "${s}" has no hash. Use the full "${a.line}:${hashLine(f.lines[a.line - 1])}" form from read.`;
+    if (a.line < 1 || a.line > f.lines.length) return no("not_found", `line ${a.line} does not exist; the file has ${f.lines.length} lines.`);
+    if (!a.hash) return no("format", `anchor "${s}" has no hash. Use the full "${a.line}:${hashLine(f.lines[a.line - 1])}" form from read.`);
     const actual = hashLine(f.lines[a.line - 1]);
-    if (a.hash !== actual) return `line ${a.line} changed since you read it. Current lines:\n${anchored(f.lines, a.line - 3, a.line + 3)}`;
+    if (a.hash !== actual) return no("stale", `line ${a.line} changed since you read it. Current lines:\n${anchored(f.lines, a.line - 3, a.line + 3)}`);
     return a.line;
   };
 
@@ -63,19 +67,19 @@ export function applyEdit(f: FileText, e: Edit): { ok: true; file: FileText; fro
   let removeCount: number;
   if (e.after !== undefined) {
     const at = check(e.after, true);
-    if (typeof at === "string") return { ok: false, error: at };
+    if (typeof at !== "number") return at;
     from = at + 1;
     removeCount = 0;
   } else if (e.start !== undefined) {
     const s = check(e.start, false);
-    if (typeof s === "string") return { ok: false, error: s };
+    if (typeof s !== "number") return s;
     const t = e.end === undefined ? s : check(e.end, false);
-    if (typeof t === "string") return { ok: false, error: t };
-    if (t < s) return { ok: false, error: `end line ${t} is before start line ${s}.` };
+    if (typeof t !== "number") return t;
+    if (t < s) return no("format", `end line ${t} is before start line ${s}.`);
     from = s;
     removeCount = t - s + 1;
   } else {
-    return { ok: false, error: "give start (and optionally end) to replace lines, or after to insert." };
+    return no("format", "give start (and optionally end) to replace lines, or after to insert.");
   }
   const lines = [...f.lines];
   lines.splice(from - 1, removeCount, ...newLines);

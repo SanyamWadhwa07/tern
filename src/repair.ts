@@ -8,6 +8,8 @@ export type ToolName = "read" | "edit" | "bash" | "done";
 export type RawCall = { id?: string; name: string; arguments: string };
 export type Call = { id: string; name: ToolName; args: Record<string, unknown> };
 export type BadCall = { id: string; name: string; error: string };
+/** The edit tool's arguments under the edit strategy in use. */
+export type EditSpec = { required: string[]; known: string[]; aliases: Record<string, string> };
 export type Repaired = { calls: Call[]; bad: BadCall[]; repairs: string[]; fromText: boolean };
 
 const required: Record<ToolName, string[]> = { read: ["path"], edit: ["path", "text"], bash: ["command"], done: [] };
@@ -125,9 +127,10 @@ function toolName(name: string, repairs: string[]): ToolName | undefined {
 }
 
 /** Renames, coerces and checks arguments. Returns the fixed args or an error message. */
-function fixArgs(tool: ToolName, raw: unknown, repairs: string[]): Record<string, unknown> | string {
+function fixArgs(tool: ToolName, raw: unknown, repairs: string[], edit?: EditSpec): Record<string, unknown> | string {
+  const spec = tool === "edit" && edit ? edit : { required: required[tool], known: known[tool], aliases: argAliases[tool] };
   if (raw === undefined || raw === null) raw = {};
-  if (typeof raw !== "object" || Array.isArray(raw)) return `arguments must be a JSON object, like {"${required[tool][0] ?? "summary"}": "..."}.`;
+  if (typeof raw !== "object" || Array.isArray(raw)) return `arguments must be a JSON object, like {"${spec.required[0] ?? "summary"}": "..."}.`;
   let args = { ...(raw as Record<string, unknown>) };
   // A call wrapped twice: {"name": "bash", "arguments": {...}} inside the arguments.
   const inner = args.arguments ?? args.parameters;
@@ -135,7 +138,7 @@ function fixArgs(tool: ToolName, raw: unknown, repairs: string[]): Record<string
     repairs.push("nested-call");
     args = { ...(inner as Record<string, unknown>) };
   }
-  for (const [from, to] of Object.entries(argAliases[tool])) {
+  for (const [from, to] of Object.entries(spec.aliases)) {
     if (from in args && !(to in args)) {
       args[to] = args[from];
       delete args[from];
@@ -143,8 +146,8 @@ function fixArgs(tool: ToolName, raw: unknown, repairs: string[]): Record<string
     }
   }
   // One required string missing and one unknown string given: that is the one the model meant.
-  const missing = required[tool].filter((k) => !(k in args));
-  const unknown = Object.keys(args).filter((k) => !known[tool].includes(k));
+  const missing = spec.required.filter((k) => !(k in args));
+  const unknown = Object.keys(args).filter((k) => !spec.known.includes(k));
   if (missing.length === 1 && unknown.length === 1 && typeof args[unknown[0]] === "string") {
     repairs.push(`arg-name:${unknown[0]}->${missing[0]}`);
     args[missing[0]] = args[unknown[0]];
@@ -161,17 +164,17 @@ function fixArgs(tool: ToolName, raw: unknown, repairs: string[]): Record<string
     args.text = args.text.join("\n");
     repairs.push("arg-type:text");
   }
-  const stillMissing = required[tool].filter((k) => args[k] === undefined);
-  if (stillMissing.length) return `missing ${stillMissing.map((k) => `"${k}"`).join(", ")}. ${tool} takes ${known[tool].join(", ")}.`;
-  for (const k of ["path", "text", "command", "start", "end", "after", "summary"])
+  const stillMissing = spec.required.filter((k) => args[k] === undefined);
+  if (stillMissing.length) return `missing ${stillMissing.map((k) => `"${k}"`).join(", ")}. ${tool} takes ${spec.known.join(", ")}.`;
+  for (const k of ["path", "text", "old", "new", "command", "start", "end", "after", "summary"])
     if (args[k] !== undefined && typeof args[k] !== "string") return `"${k}" must be a string.`;
   return args;
 }
 
-function oneCall(id: string, name: string, rawArgs: unknown, repairs: string[]): Call | BadCall {
+function oneCall(id: string, name: string, rawArgs: unknown, repairs: string[], edit?: EditSpec): Call | BadCall {
   const tool = toolName(name, repairs);
   if (!tool) return { id, name, error: `unknown tool "${name}". The tools are read, edit, bash and done.` };
-  const args = fixArgs(tool, rawArgs, repairs);
+  const args = fixArgs(tool, rawArgs, repairs, edit);
   return typeof args === "string" ? { id, name, error: args } : { id, name: tool, args };
 }
 
@@ -223,7 +226,7 @@ function callsInText(text: string, repairs: string[]): { name: string; args: unk
  * calls written into the text are used. `bad` holds calls that could not be repaired, with the
  * message to send back as their tool result.
  */
-export function repairCalls(raw: RawCall[], text: string): Repaired {
+export function repairCalls(raw: RawCall[], text: string, edit?: EditSpec): Repaired {
   const repairs: string[] = [];
   const calls: Call[] = [];
   const bad: BadCall[] = [];
@@ -232,12 +235,12 @@ export function repairCalls(raw: RawCall[], text: string): Repaired {
     for (const r of raw) {
       const args = parseLoose(r.arguments ?? "", repairs);
       if (args === undefined) add({ id: r.id || newId(), name: r.name, error: `could not read the arguments as JSON: ${r.arguments.slice(0, 200)}` });
-      else add(oneCall(r.id || newId(), r.name, args, repairs));
+      else add(oneCall(r.id || newId(), r.name, args, repairs, edit));
     }
     return { calls, bad, repairs, fromText: false };
   }
   const found = callsInText(text, repairs);
-  for (const f of found) add(oneCall(newId(), f.name, f.args, repairs));
+  for (const f of found) add(oneCall(newId(), f.name, f.args, repairs, edit));
   // Text that only mentions JSON is a normal reply, not a failed call: report nothing.
   if (!calls.length && !bad.length) repairs.length = 0;
   return { calls, bad, repairs, fromText: found.length > 0 };

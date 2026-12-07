@@ -6,7 +6,8 @@ import { Budget, LoopDetector } from "./budget.ts";
 import { estimateTokens, trimContext } from "./context.ts";
 import { Guard, judgeClaim, type Claim } from "./gate.ts";
 import type { Llm, Message, ToolCall, Usage } from "./llm.ts";
-import { systemPrompt, TOOLS } from "./prompt.ts";
+import type { EditStrategy } from "./edit/strategy.ts";
+import { editSpec, systemPrompt, tools } from "./prompt.ts";
 import { repairCalls, type RawCall } from "./repair.ts";
 import { runTool } from "./tools.ts";
 
@@ -42,6 +43,7 @@ export type RunOptions = {
   now?: () => number; // clock, for tests
   contextLimit?: number; // estimated tokens; past 70% the oldest tool outputs are trimmed to 50%
   notesFile?: string; // the agent's own notes, shown again whenever the context is trimmed
+  edit?: EditStrategy; // how the model changes files; line anchors when not given
   selfCheck?: boolean; // default true: with no checks, send done back once if nothing ran since the last edit
   recall?: () => Promise<string>; // long-term memory for this task (Sapwood); "" when there is none
   history?: Message[]; // earlier turns of an interactive session, without the system prompt
@@ -84,11 +86,12 @@ export async function run(o: RunOptions): Promise<RunResult> {
   let askedForEvidence = false;
   const memory = o.recall ? (await o.recall().catch(() => "")).trim() : "";
   const messages: Message[] = [
-    { role: "system", content: systemPrompt(o.cwd, o.notesFile) },
+    { role: "system", content: systemPrompt(o.cwd, o.notesFile, o.edit) },
     ...(o.history ?? []),
     { role: "user", content: memory ? `${o.task}\n\n${MEMORY_HEADER}\n${memory}` : o.task },
   ];
   const result: RunResult = { status: "max_turns", turns: 0, claims: [], usage: { prompt: 0, completion: 0 }, repairs: 0, badCalls: 0, messages };
+  const TOOLS = tools(o.edit);
   emit({ type: "start", system: messages[0].content as string, tools: TOOLS, task: o.task });
   if (memory) emit({ type: "memory", text: memory });
   const end = (status: RunResult["status"]) => {
@@ -128,7 +131,7 @@ export async function run(o: RunOptions): Promise<RunResult> {
     if (reply.usage.cost !== undefined) result.usage.cost = (result.usage.cost ?? 0) + reply.usage.cost;
     budget.addTokens(reply.usage.prompt + reply.usage.completion);
 
-    const r = repairCalls(reply.calls, reply.text);
+    const r = repairCalls(reply.calls, reply.text, o.edit && editSpec(o.edit));
     result.repairs += r.repairs.length;
     result.badCalls += r.bad.length;
     emit({
@@ -173,7 +176,7 @@ export async function run(o: RunOptions): Promise<RunResult> {
       }
       if (call.name !== "done") {
         emit({ type: "call", turn, id: call.id, name: call.name, args: call.args });
-        const out = await runTool(call, { cwd: o.cwd, guard, signal: o.signal });
+        const out = await runTool(call, { cwd: o.cwd, guard, signal: o.signal, edit: o.edit });
         emit({ type: "tool", turn, id: call.id, name: call.name, args: call.args, result: out });
         messages.push({ role: "tool", tool_call_id: call.id, content: out });
         watch(call.name, call.args, out);
