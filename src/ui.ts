@@ -12,7 +12,7 @@ import type { Rollback, Snapshot } from "./snapshot.ts";
 
 // 24-bit colour where the terminal says it has it (or is Windows Terminal), else the nearest of the
 // 256 standard colours, which every modern terminal supports.
-const truecolor = /truecolor|24bit/i.test(process.env.COLORTERM ?? "") || Boolean(process.env.WT_SESSION) || process.env.TERM_PROGRAM === "vscode";
+export const truecolor = /truecolor|24bit/i.test(process.env.COLORTERM ?? "") || Boolean(process.env.WT_SESSION) || process.env.TERM_PROGRAM === "vscode";
 const rgb = (r: number, g: number, b: number, c256: number) => (s: string) =>
   truecolor ? `\x1b[38;2;${r};${g};${b}m${s}\x1b[39m` : `\x1b[38;5;${c256}m${s}\x1b[39m`;
 const PAINT = {
@@ -23,6 +23,7 @@ const PAINT = {
   dim: (s: string) => `\x1b[2m${s}\x1b[22m`,
   bold: (s: string) => `\x1b[1m${s}\x1b[22m`,
 };
+export type Palette = typeof PAINT;
 const PLAIN = { sea: String, deep: String, amber: String, coral: String, dim: String, bold: String } as unknown as typeof PAINT;
 
 /** Wing beats, and the bird's place over the sea. */
@@ -245,7 +246,7 @@ export function shortPath(p: string, cwd = process.cwd(), home = homedir()): str
   return fromHome && !fromHome.startsWith("..") && !isAbsolute(fromHome) ? join("~", fromHome) : p;
 }
 
-function summarize(name: string, args: unknown): string {
+export function summarize(name: string, args: unknown): string {
   const a = (args ?? {}) as Record<string, unknown>;
   if (name === "bash") return String(a.command ?? "");
   if (name === "read") return String(a.path ?? "") + (a.offset ? `:${a.offset}` : "");
