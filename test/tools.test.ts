@@ -23,6 +23,8 @@ test("read shows anchored lines, pages long files and lists directories", async 
   assert.match(await runTool(call("read", { path: "app.txt", offset: 2, limit: 1 }), ctx), /^2:..\|two\n\(lines 2-2 of 3; read with offset 3 for more\)$/);
   assert.equal(await runTool(call("read", { path: "." }), ctx), "app.txt\ntests/");
   assert.match(await runTool(call("read", { path: "nope.txt" }), ctx), /^error: no such file/);
+  assert.match(await runTool(call("read", { path: "/app.txt" }), ctx), /^1:[0-9a-f]{2}\|one/); // "/" meant as the workspace
+  assert.equal(await runTool(call("read", { path: "app.txt", offset: 9 }), ctx), "error: app.txt has only 3 lines.");
 });
 
 test("in a small context, long reads and outputs are cut, and the rest can be read on", async () => {

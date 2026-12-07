@@ -249,7 +249,7 @@ export function shortPath(p: string, cwd = process.cwd(), home = homedir()): str
 export function summarize(name: string, args: unknown): string {
   const a = (args ?? {}) as Record<string, unknown>;
   if (name === "bash") return String(a.command ?? "");
-  if (name === "read") return String(a.path ?? "") + (a.offset ? `:${a.offset}` : "");
+  if (name === "read") return String(a.path || ".") + (Number(a.offset) > 1 ? `:${a.offset}` : "");
   if (name === "edit") return `${a.path}${a.old ? "" : a.start ? ` at ${a.start}` : a.after !== undefined ? ` after ${a.after}` : " (whole file)"}`;
   return "";
 }

@@ -2,6 +2,8 @@
 // an OpenAI-compatible server: native tool calls with broken arguments, or a call written into the text.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { replace } from "../src/edit/strategy.ts";
+import { editSpec } from "../src/prompt.ts";
 import { parseLoose, repairCalls } from "../src/repair.ts";
 
 const native = (name: string, args: string) => repairCalls([{ id: "c1", name, arguments: args }], "");
@@ -109,6 +111,11 @@ test("Qwen3-Coder XML calls, one or several, with multi-line values", () => {
     ["bash", { command: "python hello.py" }],
   ]);
   assert.ok(r.repairs.includes("xml-function"));
+});
+
+test("Qwen XML with some of the arguments in one JSON object", () => {
+  const text = '<tool_call>\n<function=edit>\n<parameters>\n{"new": "if (a) { b(\\"{}\\"); }", "old": "x"}\n</parameter>\n<parameter=path>\nsrc/tools.ts\n</parameter>\n</function>\n</tool_call>';
+  assert.deepEqual(repairCalls([], text, editSpec(replace)).calls[0].args, { new: 'if (a) { b("{}"); }', old: "x", path: "src/tools.ts" });
 });
 
 test("Claude-style <invoke> XML in the text", () => {

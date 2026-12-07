@@ -107,7 +107,7 @@ export function logLines(events: RunEvent[], cells: number, t: Theme): string[] 
     } else if (e.type === "claim") {
       out.push("", e.claim.accepted ? c.sea(`done, ${e.claim.checks.length ? "every check passed" : "no checks to run"}`) : c.amber("not done yet, a check failed"));
     } else if (e.type === "guard") {
-      for (const n of e.notes) out.push(c.amber(`! ${n.split("\n")[0]}`));
+      for (const n of e.notes) if (!n.startsWith("Context:")) out.push(c.amber(`! ${n.split("\n")[0]}`)); // trimming is routine
     }
   }
   return out.filter((l, i) => l !== "" || (i > 0 && out[i - 1] !== ""));

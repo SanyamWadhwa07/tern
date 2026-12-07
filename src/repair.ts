@@ -204,7 +204,10 @@ function callsInText(text: string, repairs: string[]): { name: string; args: unk
   const out: { name: string; args: unknown }[] = [];
   // Qwen3-Coder: <function=bash><parameter=command>ls</parameter></function>
   for (const m of text.matchAll(/<function=([\w.-]+)>([\s\S]*?)(?:<\/function>|$)/g)) {
-    const args: Record<string, string> = {};
+    const args: Record<string, unknown> = {};
+    // Qwen3.8 sometimes puts some of the arguments in one JSON object: <parameters>{"old": ...}</parameter>
+    const json = /<parameters?>\s*(\{[\s\S]*?\})\s*<\/parameters?>/.exec(m[2]);
+    if (json) Object.assign(args, parseLoose(json[1]));
     for (const p of m[2].matchAll(/<parameter=([\w.-]+)>\n?([\s\S]*?)\n?<\/parameter>/g)) args[p[1]] = p[2];
     out.push({ name: m[1], args });
   }

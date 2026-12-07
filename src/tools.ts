@@ -1,7 +1,7 @@
 // The tools behind read, edit and bash (done is judged by the gate). Each returns plain text for the
 // model; a result that starts with "error:" tells it what to do differently.
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { splitLines } from "./anchors.ts";
 import { anchor, wholeFile, type EditStrategy, type FailureKind } from "./edit/strategy.ts";
 import type { Guard } from "./gate.ts";
@@ -33,8 +33,15 @@ const mayWriteWhole = (ctx: ToolContext, file: string, current: string | null) =
   ctx.edit?.id === "replace" && (ctx.failures?.get(file)?.count ?? 0) >= 2 &&
   current !== null && current.length <= Math.min(12_000, ctx.maxChars ?? 12_000) && splitLines(current).lines.length <= 400;
 
+/** "/src/a.js" from a model usually means src/a.js in the workspace, unless that file really exists. */
+function locate(cwd: string, path: string): string {
+  const file = resolve(cwd, path);
+  const inside = join(cwd, path);
+  return /^\/(?!\/)/.test(path) && !existsSync(file) && existsSync(inside) ? inside : file;
+}
+
 function read(ctx: ToolContext, a: { path: string; offset?: number; limit?: number }): string {
-  const file = resolve(ctx.cwd, a.path);
+  const file = locate(ctx.cwd, a.path);
   if (!existsSync(file)) return `error: no such file or directory: ${a.path}`;
   if (statSync(file).isDirectory()) {
     const names = readdirSync(file, { withFileTypes: true }).map((d) => (d.isDirectory() ? `${d.name}/` : d.name)).sort();
@@ -47,6 +54,7 @@ function read(ctx: ToolContext, a: { path: string; offset?: number; limit?: numb
   const { lines } = splitLines(bytes.toString("utf8"));
   if (!lines.length) return `(${a.path} is empty)`;
   const from = Math.max(1, a.offset ?? 1);
+  if (from > lines.length) return `error: ${a.path} has only ${lines.length} lines.`;
   let to = Math.min(lines.length, from + (a.limit ?? 400) - 1);
   if (ctx.maxChars) {
     let chars = 0;
@@ -59,7 +67,7 @@ function read(ctx: ToolContext, a: { path: string; offset?: number; limit?: numb
 function edit(ctx: ToolContext, a: Record<string, unknown>): string {
   const s = ctx.edit ?? anchor;
   const path = String(a.path);
-  const file = resolve(ctx.cwd, path);
+  const file = locate(ctx.cwd, path);
   if (ctx.guard.isProtected(file)) return ctx.onEdit?.("refused"), `error: ${path} is protected and read-only. Fix the code, not the tests or checks.`;
   const current = existsSync(file) ? readFileSync(file, "utf8") : null;
   const r = !a.old && a.new && mayWriteWhole(ctx, file, current) ? wholeFile.apply(current, { text: a.new }) : s.apply(current, a);
