@@ -1,6 +1,6 @@
 {
   "name": "tern-agent",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "A terminal coding-agent harness for open-weight models of 35B or smaller.",
   "license": "MIT",

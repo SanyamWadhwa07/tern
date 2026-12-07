@@ -26,8 +26,8 @@ and "done" taken on the model's word.
 Tern is a harness for those models, and it reports what each part is worth when measured, including
 the parts that turned out to add nothing (see [Results](#results)).
 
-**Status:** version 0.2.0 is released ([changes](CHANGELOG.md)). The [control center](#several-sessions-at-once)
-is on `main` and will be 0.3.
+**Status:** version 0.3.0 is released ([changes](CHANGELOG.md)), with a [control center](#several-sessions-at-once)
+for several sessions at once. Next is 0.4: measured profiles for each model.
 
 ## Run it
 
@@ -187,9 +187,8 @@ had nothing to send back. The run was stopped early, at 23 of 36. Details:
 
 ## Next
 
-1. **0.3, the control center:** tried with three sessions on two providers (Groq and NVIDIA); next, the release.
-2. **0.4, measured profiles:** which edit format suits which model, if a first check shows it matters.
-3. **0.5, subagents:** a lead session that hands out sub-tasks, measured against a single agent.
+1. **0.4, measured profiles:** which edit format suits which model, if a first check shows it matters.
+2. **0.5, subagents:** a lead session that hands out sub-tasks, measured against a single agent.
 
 ## Name
 
