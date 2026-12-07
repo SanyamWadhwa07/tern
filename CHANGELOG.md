@@ -6,6 +6,16 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- The edit check on three more small models. Find-and-replace stays the default for every model, so
+  per-model profiles were not built.
+
+### Fixed
+
+- A whole-file write that would leave less than half of an existing file's lines is refused. Small models
+  sometimes send only the function they changed, which would delete the rest.
+
 ## [0.3.1] - 2026-12-07
 
 ### Fixed

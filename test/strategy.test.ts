@@ -43,6 +43,17 @@ test("replace works in a file with Windows line endings, and keeps them", () => 
   assert.deepEqual(gone, { ok: true, text: "a\nc\n", from: 2, to: 1, removed: ["b"] });
 });
 
+test("a whole-file write that drops most of the file is refused", () => {
+  const file = Array.from({ length: 12 }, (_, i) => `line ${i}\n`).join("");
+  const first = (n: number) => file.split("\n").slice(0, n).join("\n");
+  for (const s of [wholeFile, anchor]) {
+    const r = s.apply(file, { text: first(5) });
+    assert.deepEqual([r.ok, !r.ok && r.kind], [false, "cut_short"]);
+    assert.equal(s.apply(file, { text: first(6) }).ok, true);
+  }
+  assert.equal(wholeFile.apply("a\nb\nc\n", { text: "a" }).ok, true); // a short file may shrink
+});
+
 test("every strategy can create a file, and whole-file always ends with a newline", () => {
   assert.deepEqual(anchor.apply(null, { text: "a" }), { ok: true, text: "a\n", from: 1, to: 1, removed: [] });
   assert.deepEqual(replace.apply(null, { new: "a\nb" }), { ok: true, text: "a\nb\n", from: 1, to: 2, removed: [] });

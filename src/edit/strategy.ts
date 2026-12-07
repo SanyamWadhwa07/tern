@@ -7,7 +7,7 @@
 // apply() is pure (text in, text out), so the same code serves the edit tool and the probe's scorer.
 import { anchored, applyEdit, joinLines, splitLines, type EditFailure } from "../anchors.ts";
 
-export type FailureKind = EditFailure | "ambiguous";
+export type FailureKind = EditFailure | "ambiguous" | "cut_short";
 export type Applied =
   | { ok: true; text: string; from: number; to: number; removed: string[] } // lines from..to hold the new text
   | { ok: false; error: string; kind: FailureKind };
@@ -31,7 +31,11 @@ function whole(args: Record<string, unknown>, current: string | null): Applied {
   const given = endNewline(String(args.text ?? ""));
   const text = current?.includes("\r\n") ? given.replace(/\r?\n/g, "\r\n") : given; // read showed plain "\n" lines
   const lines = splitLines(text).lines;
-  return { ok: true, text, from: 1, to: lines.length, removed: current === null ? [] : splitLines(current).lines };
+  const removed = current === null ? [] : splitLines(current).lines;
+  // Asked for the whole file, small models sometimes send only the function they changed.
+  if (removed.length >= 10 && lines.length < removed.length / 2)
+    return { ok: false, kind: "cut_short", error: `this would replace all ${removed.length} lines of the file with ${lines.length}. Send the complete file, including the lines you did not change. To delete most of a file on purpose, use bash.` };
+  return { ok: true, text, from: 1, to: lines.length, removed };
 }
 
 export const anchor: EditStrategy = {
