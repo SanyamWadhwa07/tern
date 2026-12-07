@@ -76,6 +76,12 @@ test("calls that cannot be repaired become errors the model can read", () => {
   assert.match(garbage.bad[0].error, /could not read the arguments/);
 });
 
+test("a search sent to read, or to a tool that does not exist, is pointed at grep", () => {
+  const error = (name: string, args: object) => repairCalls([{ name, arguments: JSON.stringify(args) }], "").bad[0].error;
+  assert.equal(error("read", { path: "test/ui.test.ts", query: "1 lines" }), 'read cannot search. Use grep -rn "text" path, through bash.');
+  assert.equal(error("search", { path: "test", query: "1 lines" }), 'unknown tool "search". The tools are read, edit, bash and done. To search, use grep -rn "text" path, through bash.');
+});
+
 test("Hermes / Qwen <tool_call> JSON in the text", () => {
   const text = 'I will look first.\n<tool_call>\n{"name": "read", "arguments": {"path": "main.go"}}\n</tool_call>';
   const r = repairCalls([], text);

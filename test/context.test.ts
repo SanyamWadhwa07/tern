@@ -29,6 +29,12 @@ test("never trims the newest results, even when still over the target", () => {
   assert.deepEqual(toolContents(m).slice(-KEEP_RECENT).map((c) => c.slice(0, 7)), ["result ", "result ", "result ", "result ", "result ", "result "]);
 });
 
+test("keep lowers how many of the newest results stay whole", () => {
+  const m = conversation(4, 8000);
+  assert.equal(trimContext(m, 3500, 1), 3);
+  assert.match(toolContents(m)[3], /^result 3/);
+});
+
 test("small outputs and already trimmed ones are left alone", () => {
   const m = conversation(10, 100);
   assert.equal(trimContext(m, 10), 0);

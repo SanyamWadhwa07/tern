@@ -4,7 +4,7 @@
 // and findings across the trim, and the full outputs stay in trajectory.jsonl.
 import type { Message } from "./llm.ts";
 
-export const KEEP_RECENT = 6; // newest tool results are never trimmed
+export const KEEP_RECENT = 6; // newest tool results, trimmed only when the limit leaves no choice
 const MARK = "[trimmed:";
 
 /** A rough token count: JSON characters / 4. Deterministic, and errs high for code and JSON. */
@@ -13,12 +13,12 @@ export function estimateTokens(messages: Message[]): number {
 }
 
 /** Trims the oldest tool outputs until the estimate is at or under `target`. Returns how many were trimmed. */
-export function trimContext(messages: Message[], target: number): number {
+export function trimContext(messages: Message[], target: number, keep = KEEP_RECENT): number {
   // Track the exact JSON length, as estimateTokens measures it: quotes and newlines are escaped there.
   let chars = JSON.stringify(messages).length;
   const tools = messages.filter((m): m is Extract<Message, { role: "tool" }> => m.role === "tool");
   let trimmed = 0;
-  for (const m of tools.slice(0, Math.max(0, tools.length - KEEP_RECENT))) {
+  for (const m of tools.slice(0, Math.max(0, tools.length - keep))) {
     if (Math.ceil(chars / 4) <= target) break;
     if (m.content.startsWith(MARK) || m.content.length < 400) continue;
     const before = JSON.stringify(m.content).length;

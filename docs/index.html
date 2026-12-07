@@ -104,7 +104,7 @@
       <div>
         <h2>Six fixes, one for each way small models fail.</h2>
         <div class="rows">
-          <div class="row"><span class="fail">Long prompts crowd a small context.</span><div><h3>A short prompt</h3><p>System prompt and four tool schemas: 646 tokens, held there by a test.</p></div></div>
+          <div class="row"><span class="fail">Long prompts crowd a small context.</span><div><h3>A short prompt</h3><p>System prompt and four tool schemas: 657 tokens, held there by a test.</p></div></div>
           <div class="row"><span class="fail">Tool calls arrive in the wrong shape.</span><div><h3>Repaired in code</h3><p>Fenced JSON, trailing commas, XML calls in the text, <code>cmd</code> for <code>command</code>. Fixed without asking again; every fix is logged.</p></div></div>
           <div class="row"><span class="fail">Edits need old code retyped exactly.</span><div><h3>Line anchors</h3><p>Lines read as <code>12:a3|text</code>. Edits name the anchor, and an edit on a stale view is refused with the current lines.</p></div></div>
           <div class="row"><span class="fail">"Done" when it is not.</span><div><h3>A gate on done</h3><p>Done runs the checks first. When the tests are hidden, done is sent back once if nothing ran since the last edit.</p></div></div>

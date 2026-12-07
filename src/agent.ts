@@ -132,7 +132,8 @@ export async function run(o: RunOptions): Promise<RunResult> {
     const notes = [...loopNotes, ...verdict.notes];
     loopNotes = [];
     if (o.contextLimit && estimateTokens(messages) > 0.7 * o.contextLimit) {
-      const n = trimContext(messages, 0.5 * o.contextLimit);
+      let n = trimContext(messages, 0.5 * o.contextLimit);
+      if (estimateTokens(messages) > 0.7 * o.contextLimit) n += trimContext(messages, 0.5 * o.contextLimit, 1);
       if (n) dropNative(messages);
       if (n) notes.push(`Context: ${n} old tool outputs were trimmed to stay under the context limit.${readNotes(o.notesFile)}`);
     }
@@ -203,7 +204,7 @@ export async function run(o: RunOptions): Promise<RunResult> {
       }
       if (call.name !== "done") {
         emit({ type: "call", turn, id: call.id, name: call.name, args: call.args });
-        const out = await runTool(call, { cwd: o.cwd, guard, signal: o.signal, edit: o.edit, onEdit, snapshot: o.snapshot, watch, notesFile: o.notesFile });
+        const out = await runTool(call, { cwd: o.cwd, maxChars: o.contextLimit && 1.2 * o.contextLimit, guard, signal: o.signal, edit: o.edit, onEdit, snapshot: o.snapshot, watch, notesFile: o.notesFile });
         emit({ type: "tool", turn, id: call.id, name: call.name, args: call.args, result: out });
         messages.push({ role: "tool", tool_call_id: call.id, content: out });
         track(call.name, call.args, out);

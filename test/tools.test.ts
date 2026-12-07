@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { replace } from "../src/edit/strategy.ts";
 import { Guard, judgeClaim } from "../src/gate.ts";
 import { runTool } from "../src/tools.ts";
 import type { Call } from "../src/repair.ts";
@@ -22,6 +23,15 @@ test("read shows anchored lines, pages long files and lists directories", async 
   assert.match(await runTool(call("read", { path: "app.txt", offset: 2, limit: 1 }), ctx), /^2:..\|two\n\(lines 2-2 of 3; read with offset 3 for more\)$/);
   assert.equal(await runTool(call("read", { path: "." }), ctx), "app.txt\ntests/");
   assert.match(await runTool(call("read", { path: "nope.txt" }), ctx), /^error: no such file/);
+});
+
+test("in a small context, long reads and outputs are cut, and the rest can be read on", async () => {
+  const ctx = { ...workspace(), edit: replace, maxChars: 1000 };
+  writeFileSync(join(ctx.cwd, "long.txt"), `${"x".repeat(99)}\n`.repeat(30));
+  assert.match(await runTool(call("read", { path: "long.txt" }), ctx), /\n\(lines 1-10 of 30; read with offset 11 for more\)$/);
+  writeFileSync(join(ctx.cwd, "min.js"), `${"x".repeat(50_000)}\nend\n`);
+  assert.match(await runTool(call("read", { path: "min.js" }), ctx), /^x{2000} \[line cut\]\n\(lines 1-1 of 2;/);
+  assert.match(await runTool(call("bash", { command: `node -e "console.log('y'.repeat(5000))"` }), ctx), /\[\.\.\. 4000 characters cut \.\.\.\]/);
 });
 
 test("edit writes new files, edits by anchor, and refuses protected paths", async () => {

@@ -6,13 +6,13 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { ADAPTERS, type Api } from "./llm.ts";
 
-export type Provider = { id: string; name: string; baseUrl: string; keyEnv: string[]; keysAt?: string; api?: Api; replayReasoning?: boolean };
+export type Provider = { id: string; name: string; baseUrl: string; keyEnv: string[]; keysAt?: string; api?: Api; replayReasoning?: boolean; contextLimit?: number };
 
 export const PROVIDERS: Provider[] = [
   { id: "local", name: "Local server (llama.cpp, LM Studio, vLLM)", baseUrl: "http://127.0.0.1:8080/v1", keyEnv: [] },
   { id: "ollama", name: "Ollama", baseUrl: "http://127.0.0.1:11434/v1", keyEnv: [] },
   { id: "openrouter", name: "OpenRouter", baseUrl: "https://openrouter.ai/api/v1", keyEnv: ["OPENROUTER_API_KEY"], keysAt: "https://openrouter.ai/keys" },
-  { id: "groq", name: "Groq", baseUrl: "https://api.groq.com/openai/v1", keyEnv: ["GROQ_API_KEY"], keysAt: "https://console.groq.com/keys" },
+  { id: "groq", name: "Groq", baseUrl: "https://api.groq.com/openai/v1", keyEnv: ["GROQ_API_KEY"], keysAt: "https://console.groq.com/keys", contextLimit: 7000 }, // the free tier takes 7,000 input tokens a minute
   { id: "google", name: "Google AI Studio", baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai", keyEnv: ["GEMINI_API_KEY", "GOOGLE_API_KEY"], keysAt: "https://aistudio.google.com/apikey" },
   { id: "nvidia", name: "NVIDIA build", baseUrl: "https://integrate.api.nvidia.com/v1", keyEnv: ["NVIDIA_API_KEY"], keysAt: "https://build.nvidia.com" },
   { id: "deepseek", name: "DeepSeek", baseUrl: "https://api.deepseek.com", keyEnv: ["DEEPSEEK_API_KEY"], keysAt: "https://platform.deepseek.com/api_keys", replayReasoning: true },

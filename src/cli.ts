@@ -214,7 +214,7 @@ const positive = (flag: string, value?: string) => {
 const maxTurns = positive("--max-turns", v["max-turns"]);
 const timeLimitMs = v["time-limit"] !== undefined ? positive("--time-limit", v["time-limit"])! * 1000 : undefined;
 const tokenLimit = positive("--token-limit", v["token-limit"]);
-const contextLimit = positive("--context-limit", v["context-limit"]);
+const contextLimit = positive("--context-limit", v["context-limit"]) ?? provider?.contextLimit;
 const memory = v.memory ?? (process.env.TERN_MEMORY || (hasSapwood() ? "sapwood" : "off"));
 if (!["sapwood", "off"].includes(memory)) fail(`--memory is sapwood or off, got "${memory}".`);
 if (v.memory === "sapwood" && !hasSapwood()) fail("Sapwood is not installed: see https://github.com/SanyamWadhwa07/sapwood.");

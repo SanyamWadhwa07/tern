@@ -17,6 +17,7 @@ export type ToolContext = {
   onEdit?: (failed?: FailureKind | "refused") => void; // every edit call: how it failed, or nothing when it applied
   snapshot?: Snapshot; // makes edits undoable and keeps them inside the workspace
   watch?: ShellWatch; // notes which files shell commands change
+  maxChars?: number; // longest result of a read or a command, so one cannot fill a small context
   notesFile?: string; // the agent's own notes: outside the workspace, never part of a rollback
 };
 
@@ -32,8 +33,12 @@ function read(ctx: ToolContext, a: { path: string; offset?: number; limit?: numb
   const { lines } = splitLines(bytes.toString("utf8"));
   if (!lines.length) return `(${a.path} is empty)`;
   const from = Math.max(1, a.offset ?? 1);
-  const to = Math.min(lines.length, from + (a.limit ?? 400) - 1);
-  const shown = (ctx.edit ?? anchor).view(lines, from, to).replace(/^(\d+:[0-9a-f]{2}\|.{2000}).+$/gm, "$1 [line cut]");
+  let to = Math.min(lines.length, from + (a.limit ?? 400) - 1);
+  if (ctx.maxChars) {
+    let chars = 0;
+    for (let n = from; n <= to; n++) if ((chars += lines[n - 1].length + 1) > ctx.maxChars) to = Math.max(from, n - 1);
+  }
+  const shown = (ctx.edit ?? anchor).view(lines, from, to).replace(/^(.{2000}).+$/gm, "$1 [line cut]");
   return to < lines.length ? `${shown}\n(lines ${from}-${to} of ${lines.length}; read with offset ${to + 1} for more)` : shown;
 }
 
@@ -74,7 +79,7 @@ async function bash(ctx: ToolContext, a: { command: string; timeout?: number }):
   if (before) ctx.snapshot?.addShell(ShellWatch.changed(before, (await ctx.watch?.state()) ?? null));
   const head = r.timedOut ? `timed out after ${seconds} s (killed)` : `exit ${r.exit}`;
   const note = restored.length ? `\nnote: this command changed protected files, so they were restored: ${restored.join(", ")}` : "";
-  return `${head}\n${clip(r.output.trimEnd()) || "(no output)"}${note}`;
+  return `${head}\n${clip(r.output.trimEnd(), Math.min(12_000, ctx.maxChars ?? 12_000)) || "(no output)"}${note}`;
 }
 
 export async function runTool(call: Call, ctx: ToolContext): Promise<string> {

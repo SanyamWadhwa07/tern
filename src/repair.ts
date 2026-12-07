@@ -30,7 +30,7 @@ for (const [tool, names] of Object.entries({
   for (const n of names) nameAliases[n] = tool as ToolName;
 
 const argAliases: Record<ToolName, Record<string, string>> = {
-  read: { file_path: "path", filepath: "path", file: "path", filename: "path", start_line: "offset", line: "offset", lines: "limit", max_lines: "limit" },
+  read: { file_path: "path", filepath: "path", file: "path", filename: "path", start_line: "offset", line_start: "offset", line: "offset", lines: "limit", max_lines: "limit" },
   edit: {
     file_path: "path", filepath: "path", file: "path", filename: "path",
     content: "text", contents: "text", new_text: "text", new_content: "text", new_string: "text", replacement: "text", code: "text",
@@ -164,6 +164,9 @@ function fixArgs(tool: ToolName, raw: unknown, repairs: string[], edit?: EditSpe
     args.text = args.text.join("\n");
     repairs.push("arg-type:text");
   }
+  // Ignoring a search term would send the whole file back, and the model asks again.
+  const term = args.query ?? args.pattern;
+  if (tool === "read" && term !== undefined) return `read cannot search. Use ${SEARCH}`;
   const stillMissing = spec.required.filter((k) => args[k] === undefined);
   if (stillMissing.length) return `missing ${stillMissing.map((k) => `"${k}"`).join(", ")}. ${tool} takes ${spec.known.join(", ")}.`;
   for (const k of ["path", "text", "old", "new", "command", "start", "end", "after", "summary"])
@@ -171,9 +174,11 @@ function fixArgs(tool: ToolName, raw: unknown, repairs: string[], edit?: EditSpe
   return args;
 }
 
+const SEARCH = 'grep -rn "text" path, through bash.';
+
 function oneCall(id: string, name: string, rawArgs: unknown, repairs: string[], edit?: EditSpec): Call | BadCall {
   const tool = toolName(name, repairs);
-  if (!tool) return { id, name, error: `unknown tool "${name}". The tools are read, edit, bash and done.` };
+  if (!tool) return { id, name, error: `unknown tool "${name}". The tools are read, edit, bash and done.${/search|grep|find/i.test(name) ? ` To search, use ${SEARCH}` : ""}` };
   const args = fixArgs(tool, rawArgs, repairs, edit);
   return typeof args === "string" ? { id, name, error: args } : { id, name: tool, args };
 }

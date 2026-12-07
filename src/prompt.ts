@@ -23,7 +23,7 @@ How to work:
 export const SYSTEM_PROMPT = basePrompt(anchor);
 
 export const systemPrompt = (cwd: string, notesFile?: string, strategy: EditStrategy = anchor) =>
-  `${basePrompt(strategy)}\n\nWorking directory: ${cwd}` +
+  `${basePrompt(strategy)}\n\nWorking directory: ${cwd.replaceAll("\\", "/")}. Give paths relative to it, like src/app.js.` +
   (notesFile ? `\nNotes file: ${notesFile}. Keep your plan, findings and what is done there with edit. Old tool output may be trimmed later; your notes are shown again when it is.` : "");
 
 const fn = (name: string, description: string, properties: Record<string, object>, required: string[]) => ({
