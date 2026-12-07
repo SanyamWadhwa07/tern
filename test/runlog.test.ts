@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -26,9 +26,9 @@ async function serve(steps: Step[]) {
 
 const TERN_CONFIG = join(mkdtempSync(join(tmpdir(), "tern-cfg-")), "config.json"); // snapshots go next to it
 
-const node = (script: string, args: string[]) =>
+const node = (script: string, args: string[], env: Record<string, string> = {}) =>
   new Promise<{ code: number | null; stderr: string; stdout: string }>((resolve) => {
-    const child = spawn(process.execPath, ["--experimental-strip-types", "--disable-warning=ExperimentalWarning", script, ...args], { env: { ...process.env, TERN_CONFIG, TERN_API_KEY: "", OPENROUTER_API_KEY: "" } });
+    const child = spawn(process.execPath, ["--experimental-strip-types", "--disable-warning=ExperimentalWarning", script, ...args], { env: { ...process.env, TERN_CONFIG, TERN_MEMORY: "off", TERN_API_KEY: "", OPENROUTER_API_KEY: "", ...env } });
     let stdout = "";
     let stderr = "";
     child.stdout.on("data", (d) => (stdout += d));
@@ -106,6 +106,21 @@ test("without a terminal to ask, edits are kept, and `tern rollback` undoes them
   assert.match((await node("src/cli.ts", ["rollback", "--cwd", cwd])).stdout, /Rolled back 1 file: notes\.txt/);
   assert.equal(readFileSync(join(cwd, "notes.txt"), "utf8"), "draft\n");
   assert.match((await node("src/cli.ts", ["rollback", "--cwd", cwd])).stderr, /^Nothing to roll back/);
+});
+
+test("Sapwood memory is on when Sapwood is installed, and off when asked", async () => {
+  const home = mkdtempSync(join(tmpdir(), "tern-home-"));
+  mkdirSync(join(home, ".sapwood", "bin"), { recursive: true });
+  copyFileSync(join(import.meta.dirname, "fixtures", "fake-sapwood.cjs"), join(home, ".sapwood", "bin", "sapwood.py")); // run by node, below
+  const server = await serve([{ calls: [{ name: "done", args: { summary: "ok" } }] }]);
+  const env = { HOME: home, USERPROFILE: home, SAPWOOD_PYTHON: process.execPath, TERN_MEMORY: "" };
+  const go = async (...args: string[]) => (await node("src/cli.ts", ["--model", "m", "--base-url", server.url, "--cwd", home, "--no-self-check", ...args, "Look around."], env)).stderr;
+  try {
+    assert.match(await go(), /memory: about \d+ tokens from Sapwood/);
+    assert.doesNotMatch(await go("--memory", "off"), /Sapwood/);
+  } finally {
+    server.close();
+  }
 });
 
 test("label refuses unclear input", async () => {

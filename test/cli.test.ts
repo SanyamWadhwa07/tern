@@ -9,7 +9,7 @@ import { join } from "node:path";
 const KEY_VARS = ["TERN_API_KEY", "OPENROUTER_API_KEY", "GROQ_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "NVIDIA_API_KEY", "DEEPSEEK_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "TERN_MODEL", "TERN_BASE_URL"];
 
 const cli = (args: string[], o: { env?: Record<string, string>; input?: string; config?: string } = {}) => {
-  const env: Record<string, string | undefined> = { ...process.env, TERN_CONFIG: o.config ?? join(mkdtempSync(join(tmpdir(), "tern-cfg-")), "config.json"), ...o.env };
+  const env: Record<string, string | undefined> = { ...process.env, TERN_MEMORY: "off", TERN_CONFIG: o.config ?? join(mkdtempSync(join(tmpdir(), "tern-cfg-")), "config.json"), ...o.env };
   for (const k of KEY_VARS) if (!o.env?.[k]) delete env[k];
   return spawnSync(process.execPath, ["--experimental-strip-types", "--disable-warning=ExperimentalWarning", "src/cli.ts", ...args], { encoding: "utf8", env, input: o.input ?? "" });
 };

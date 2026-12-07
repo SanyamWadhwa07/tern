@@ -94,6 +94,10 @@ afterwards with `npm run label -- <log-dir> --passed|--failed`. Details:
   75% and at 90% of the limit (attached to the last tool result), and the run stops at 100% with
   its logs written. The same call giving the same result 3 times gets a "try something else" note;
   6 times stops the run as a loop. The same command with a new result counts as progress.
+- **Long-term memory through Sapwood.** When [Sapwood](https://github.com/SanyamWadhwa07/sapwood) is
+  installed, Tern shares its memory with Claude Code, Codex and Antigravity: the index once per session,
+  the notes that match each task, and new notes saved by the agent. The notes go to whichever model you
+  use, hosted ones included; `--memory off` keeps them out.
 - **A scratchpad, not compaction.** The agent keeps its plan and findings in a notes file, with
   `edit`. Past 70% of `--context-limit`, the oldest tool outputs become one-line placeholders
   (the newest 6 stay whole) and the notes are shown again. No model rewrites the history, so

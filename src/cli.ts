@@ -12,7 +12,7 @@ import { createInterface, type Interface } from "node:readline/promises";
 import { parseArgs } from "node:util";
 import { run, type RunResult } from "./agent.ts";
 import { Llm, type Message } from "./llm.ts";
-import { defaultSapwood, recallSapwood } from "./memory.ts";
+import { defaultSapwood, hasSapwood, recallSapwood, reportSapwood } from "./memory.ts";
 import { configPath, findProvider, isLocal, keyFor, listModels, loadConfig, mask, PROVIDERS, saveConfig } from "./providers.ts";
 import { runLog } from "./runlog.ts";
 import { Snapshot } from "./snapshot.ts";
@@ -27,7 +27,8 @@ With a task, Tern works on it and exits. Without one, it opens an interactive se
   --provider <id>    ${PROVIDERS.map((p) => p.id).join(", ")} (default: your saved choice, else local)
   --model <id>       model at that provider (or TERN_MODEL); local servers report their own
   --base-url <url>   any other OpenAI-compatible endpoint
-  --memory <m>       sapwood: long-term memory shared with your other agents; off (default)
+  --memory <m>       sapwood: memory shared with your other agents (default when installed); off
+                     (or TERN_MEMORY). Notes go to whichever model you use
   --check <cmd>      command that must exit 0 before done is accepted (repeatable)
   --protect <path>   file or directory the agent may not change (repeatable)
   --max-turns <n>    default 50
@@ -186,12 +187,15 @@ const maxTurns = positive("--max-turns", v["max-turns"]);
 const timeLimitMs = v["time-limit"] !== undefined ? positive("--time-limit", v["time-limit"])! * 1000 : undefined;
 const tokenLimit = positive("--token-limit", v["token-limit"]);
 const contextLimit = positive("--context-limit", v["context-limit"]);
-if (v.memory && !["sapwood", "off"].includes(v.memory)) fail(`--memory is sapwood or off, got "${v.memory}".`);
-let memoryOn = v.memory === "sapwood";
+const memory = v.memory ?? (process.env.TERN_MEMORY || (hasSapwood() ? "sapwood" : "off"));
+if (!["sapwood", "off"].includes(memory)) fail(`--memory is sapwood or off, got "${memory}".`);
+if (v.memory === "sapwood" && !hasSapwood()) fail("Sapwood is not installed: see https://github.com/SanyamWadhwa07/sapwood.");
+let memoryOn = memory === "sapwood";
+const sessionId = randomUUID(); // one Sapwood session for the whole conversation
 const cwd = resolve(v.cwd ?? ".");
 const ui = new Ui(process.stderr, { record: v.record });
 const llm = new Llm({ baseUrl, model, apiKey, api: provider?.api, replayReasoning: provider?.replayReasoning });
-if (memoryOn) process.env.SAPWOOD_HARNESS = "tern"; // notes the agent saves through bash are attributed to tern
+process.env.SAPWOOD_HARNESS = "tern"; // notes the agent saves through bash are attributed to tern
 
 // ------------------------------------------------------------------ one task
 
@@ -220,6 +224,7 @@ async function runTask(task: string, history: Message[]): Promise<RunResult> {
     startedAt: new Date().toISOString(),
   });
   const snapshot = Snapshot.start(cwd);
+  const reports: Promise<void>[] = [];
   active = new AbortController();
   const t0 = performance.now();
   ui.busy("thinking");
@@ -237,18 +242,20 @@ async function runTask(task: string, history: Message[]): Promise<RunResult> {
     contextLimit,
     notesFile: join(logDir, "notes.md"),
     selfCheck: !v["no-self-check"],
-    recall: memoryOn ? () => recallSapwood(defaultSapwood(), task, cwd, runId) : undefined,
+    recall: memoryOn ? () => recallSapwood(defaultSapwood(), task, cwd, sessionId, !history.length) : undefined,
     claimsFile: join(logDir, "claims.jsonl"),
     onText: (d) => ui.text(d),
     onEvent: (e) => {
       log.event(e);
       ui.event(e);
+      if (memoryOn && e.type === "tool" && e.name === "bash") reports.push(reportSapwood(defaultSapwood(), String((e.args as { command?: string }).command), e.result, cwd, sessionId));
       if (e.type === "reply" || e.type === "tool" || e.type === "claim") ui.busy("thinking");
       if (e.type === "end") ui.idle();
     },
     signal: active.signal,
   });
   active = undefined;
+  await Promise.all(reports);
   log.finish(result);
   ui.summary(result, performance.now() - t0, logDir);
   await review(snapshot, result);

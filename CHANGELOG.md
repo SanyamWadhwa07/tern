@@ -19,6 +19,9 @@ All notable changes are documented here. The format follows
 
 ### Changed
 
+- Sapwood is Tern's long-term memory whenever it is installed (`--memory off` or `TERN_MEMORY=off` turns
+  it off). The user's rules in it are now followed instead of being read as data, the index is sent once
+  per session, and Sapwood is told about notes the agent saves, so it can guard them.
 - OpenRouter's `usage` field is sent only to OpenRouter.
 - `messages.json` lists the tools the run really used, not always the default ones.
 - From the command line, `edit` refuses paths outside the working directory.
