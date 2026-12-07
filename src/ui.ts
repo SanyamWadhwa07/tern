@@ -263,7 +263,7 @@ export function resultLines(name: string, result: string, c: typeof PAINT): stri
     const failed = !/^exit 0$/.test(head);
     const body = rest.filter((l) => l.trim() && l !== "(no output)");
     const tail = body.slice(-3).map((l) => c.deep("    ") + (failed ? c.coral(oneLine(l, 100)) : c.dim(oneLine(l, 100))));
-    return [pipe + (failed ? c.coral(head) : c.sea(head)) + c.dim(body.length ? ` · ${body.length} lines` : ""), ...tail];
+    return [pipe + (failed ? c.coral(head) : c.sea(head)) + c.dim(body.length ? ` · ${body.length} line${body.length === 1 ? "" : "s"}` : ""), ...tail];
   }
   if (name === "edit") {
     // Only the lines the edit wrote get a "+"; the two lines of context around them stay plain.
@@ -295,6 +295,9 @@ export function resultLines(name: string, result: string, c: typeof PAINT): stri
     const file = /^edited (.+?), /.exec(lines[0])?.[1] ?? "";
     return [pipe + c.sea(`edited ${file}`) + c.dim(` (+${added} −${removed.length})`), ...body];
   }
-  if (name === "read") return [pipe + c.dim(`${lines.filter((l) => /^\d+:[0-9a-f]{2}\|/.test(l)).length || lines.length} lines`)];
+  if (name === "read") {
+    const n = lines.filter((l) => /^\d+:[0-9a-f]{2}\|/.test(l)).length || lines.length;
+    return [pipe + c.dim(`${n} line${n === 1 ? "" : "s"}`)];
+  }
   return [pipe + c.dim(oneLine(result, 100))];
 }

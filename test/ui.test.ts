@@ -20,7 +20,7 @@ test("the tern flaps and flies across the sea, one cell a tick", () => {
 
 test("results are summarised: exit code and last lines, the changed lines, errors in one line", () => {
   assert.deepEqual(resultLines("bash", "exit 0\nok\n3 passed", plain), ["  └ exit 0 · 2 lines", "    ok", "    3 passed"]);
-  assert.deepEqual(resultLines("bash", "exit 1\nFAIL x\n", plain).slice(0, 2), ["  └ exit 1 · 1 lines", "    FAIL x"]);
+  assert.deepEqual(resultLines("bash", "exit 1\nFAIL x\n", plain).slice(0, 2), ["  └ exit 1 · 1 line", "    FAIL x"]);
   assert.deepEqual(resultLines("edit", "edited a.js, lines 2-2 now read:\n1:ed|function add(a, b) {\n2:fc|  return a + b;\n3:a8|}\nreplaced:\n-  return a - b;", plain), [
     "  └ edited a.js (+1 −1)",
     "     1   function add(a, b) {",
@@ -48,7 +48,7 @@ test("without a terminal there are no colours or status-line tricks", () => {
   ui.event({ type: "call", turn: 1, id: "c", name: "bash", args: { command: "npm test" } });
   ui.event({ type: "tool", turn: 1, id: "c", name: "bash", args: {}, result: "exit 0\nok" });
   ui.idle();
-  assert.equal(s, "● bash npm test\n  └ exit 0 · 1 lines\n    ok\n");
+  assert.equal(s, "● bash npm test\n  └ exit 0 · 1 line\n    ok\n");
 });
 
 test("a tool call written as text is held back; ordinary text streams", () => {
