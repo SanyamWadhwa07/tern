@@ -2,7 +2,7 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { emitKeypressEvents, type Key } from "node:readline";
-import { Sessions, type Choice, type Session, type SessionsOptions } from "../orchestrator/sessions.ts";
+import { Sessions, suggestedMessage, type Choice, type Session, type SessionsOptions } from "../orchestrator/sessions.ts";
 import { ignoreTern } from "../orchestrator/worktree.ts";
 import { configPath, findProvider } from "../providers.ts";
 import { runsHome } from "../report.ts";
@@ -47,7 +47,7 @@ export async function controlCenter(o: AppOptions): Promise<void> {
   const screen = new Screen(output, THEMES[theme]);
 
   let selected = sessions.list[0]?.id ?? "";
-  let typing: { to?: Session; text: string } | undefined = sessions.list.length ? undefined : { text: "" };
+  let typing: { to?: Session; accept?: Session; text: string } | undefined = sessions.list.length ? undefined : { text: "" };
   let message: string | undefined;
   let diff: string[] | undefined;
   let scroll = 0;
@@ -58,7 +58,7 @@ export async function controlCenter(o: AppOptions): Promise<void> {
   const show = (s: Session): SessionView => ({ ...s, model: modelName(s.choice), branch: s.worktree?.branch, seconds: sessions.seconds(s) });
   const draw = () => {
     const local = sessions.list.some((s) => sessions.isLocal(s)) ? [sessions.gpuBusy ? "GPU busy" : "GPU free"] : [];
-    const label = typing?.to ? `reply to "${typing.to.title.slice(0, 30)}":` : `new task for ${modelName(o.choice)}:`;
+    const label = typing?.accept ? "accept as one commit:" : typing?.to ? `reply to "${typing.to.title.slice(0, 30)}":` : `new task for ${modelName(o.choice)}:`;
     const v: View = { sessions: sessions.list.map(show), selected, limits: [...sessions.limits.values(), ...local], input: typing && { label, text: typing.text.replaceAll("\n", " ") }, message, diff, scroll, tick };
     screen.draw(view(v, Math.max(40, output.columns), Math.max(10, output.rows), screen.theme));
     dirty = false;
@@ -66,9 +66,18 @@ export async function controlCenter(o: AppOptions): Promise<void> {
 
   const tell = (e: unknown) => ((message = (e as Error).message.replace(/\s+/g, " ")), (dirty = true));
 
-  function send() {
-    const { to, text } = typing!;
+  async function send() {
+    const { to, accept, text } = typing!;
     if (!text.trim()) return;
+    if (accept) {
+      typing = undefined;
+      message = "Accepting…";
+      draw();
+      await sessions.accept(accept, text.trim());
+      message = "Accepted: one new commit on your branch.";
+      dirty = true;
+      return;
+    }
     if (to) sessions.resume(to, text.trim());
     else {
       const [, spec, rest] = /^\s*@(\S+)\s+([\s\S]+)$/.exec(text) ?? [];
@@ -96,12 +105,7 @@ export async function controlCenter(o: AppOptions): Promise<void> {
     if (key === "p") await (s.state === "running" || s.state === "queued" ? sessions.pause(s) : sessions.resume(s));
     if (key === "r") typing = { to: s, text: "" };
     if (key === "d") (diff = (await sessions.diff(s)).split("\n")), (scroll = 0);
-    if (key === "a") {
-      message = "Accepting…";
-      draw();
-      await sessions.accept(s);
-      message = "Accepted: one new commit on your branch.";
-    }
+    if (key === "a") typing = { accept: s, text: suggestedMessage(s) };
     if (key === "x") {
       if (sure !== s.id && s.worktree) return (sure = s.id), (message = "Press x again to discard this session and its changes.");
       const next = sessions.list[sessions.list.indexOf(s) + 1] ?? sessions.list[sessions.list.indexOf(s) - 1];
@@ -123,13 +127,8 @@ export async function controlCenter(o: AppOptions): Promise<void> {
       if (pasting) return void (typing && (typing.text += key.name === "return" || key.name === "enter" ? "\n" : (text ?? "")));
       if (typing) {
         if (key.name === "escape") typing = undefined;
-        else if (key.name === "return" || key.name === "enter") {
-          try {
-            send();
-          } catch (e) {
-            tell(e);
-          }
-        } else if (key.name === "backspace") typing.text = [...typing.text].slice(0, -1).join("");
+        else if (key.name === "return" || key.name === "enter") send().catch(tell);
+        else if (key.name === "backspace") typing.text = [...typing.text].slice(0, -1).join("");
         else if (key.ctrl && key.name === "u") typing.text = "";
         else if (text && !key.ctrl && !key.meta && text >= " ") typing.text += text;
         return;

@@ -10,7 +10,8 @@ All notable changes are documented here. The format follows
 
 - The control center: `tern` without a task, in a git repo, runs several sessions at once on one screen.
   Each works in its own git worktree on its own branch. Review the diff, then accept it as one commit on
-  your branch, or discard it (the changes are kept as a patch file).
+  your branch, with a message you can edit, or discard it (the changes are kept as a patch file). A
+  session that changed nothing after your reply says so.
 - A queue that respects limits: one session at a time on a local model and on each Groq model, three on
   other providers.
 - A session that hits a long rate limit waits and continues by itself while Tern is open. Quitting pauses

@@ -58,7 +58,7 @@ npm run tern -- --provider groq --model <model> "..."
 | `openai` (Codex models too) | OpenAI Responses |
 | `anthropic` (an API key, not a Claude subscription) | Anthropic Messages |
 
-`deepseek`, `openai` and `anthropic` are tested offline only, against the event formats in the providers'
+`groq` and `nvidia` have run real tasks. `deepseek`, `openai` and `anthropic` are tested offline only, against the event formats in the providers'
 docs. Any other OpenAI-compatible server works with `--base-url`.
 
 ### Several sessions at once
@@ -76,7 +76,7 @@ ignore) on its own branch, so sessions do not edit the same files. Sessions star
 | Key | What it does |
 |---|---|
 | `d` | show the session's diff |
-| `a` | accept: its work becomes one commit on your current branch |
+| `a` | accept: edit the suggested commit message, and Enter makes the work one commit on your current branch |
 | `r` | reply, to ask for changes |
 | `p` | pause or continue |
 | `x` twice | discard; the changes are kept as a patch file in `~/.tern/sessions` |

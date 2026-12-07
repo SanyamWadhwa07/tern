@@ -59,6 +59,8 @@ const INTERRUPTED = "\n\nAn earlier attempt at this was interrupted. Its changes
 const lane = (c: Choice): { key: string; size: number } =>
   isLocal(c.baseUrl) ? { key: "gpu", size: 1 } : c.provider === "groq" ? { key: `groq/${c.model}`, size: 1 } : { key: c.baseUrl, size: 3 };
 
+const CONTINUE = "Continue with the task.";
+
 export class Sessions {
   readonly list: Session[] = [];
   readonly limits = new Map<string, string>(); // what each provider last said is left
@@ -114,7 +116,7 @@ export class Sessions {
     if (s.state === "running" || s.state === "queued" || !this.canResume(s)) return;
     clearTimeout(s.retry);
     s.retry = undefined;
-    s.next = message ?? (s.logs.length ? "Continue with the task." : s.next);
+    s.next = message ?? (s.logs.length ? CONTINUE : s.next);
     s.note = undefined;
     s.state = "queued";
     this.save(s);
@@ -139,10 +141,10 @@ export class Sessions {
     await r?.ended;
   }
 
-  async accept(s: Session) {
+  async accept(s: Session, message = suggestedMessage(s)) {
     if (this.running.has(s.id) || !s.worktree) return;
     await this.pause(s); // it may be waiting for a rate limit
-    await acceptWorktree(s.root, s.worktree, commitMessage(s));
+    await acceptWorktree(s.root, s.worktree, message);
     await this.cleanUp(s);
     s.state = "done";
     s.note = "Accepted: its work is on your branch as one commit.";
@@ -216,6 +218,7 @@ export class Sessions {
     }
     const { llm, contextLimit } = this.o.connect(s.choice);
     const cwd = s.worktree.dir;
+    const before = s.logs.length && s.next !== CONTINUE ? await worktreeDiff(s.worktree) : undefined; // this run answers a reply
     const history = lastMessages(s.logs.at(-1));
     const task = s.logs.length && !history ? s.task + INTERRUPTED : s.next;
     const logDir = join(this.o.runsHome, `${new Date().toISOString().replace(/[:.]/g, "-")}-${s.id}`);
@@ -255,6 +258,7 @@ export class Sessions {
     s.added = stat.added;
     s.removed = stat.removed;
     [s.state, s.note] = verdict(result, signal, stat.files, s.note);
+    if (s.state === "needs you" && before === (await worktreeDiff(s.worktree))) s.note = "It changed nothing after your reply.";
     const wait = !signal.aborted && /^rate limit: the provider asks to wait (\d+) s/.exec(result.error ?? "");
     if (wait) {
       const ms = Number(wait[1]) * 1000 + 2000;
@@ -293,14 +297,13 @@ function verdict(r: RunResult, signal: AbortSignal, files: number, note?: string
   return ["failed", r.error ?? `Stopped: ${r.status.replace("_", " ")}.`];
 }
 
-/** The task if it is short, else what the agent says it did, cut to a subject line with the rest below. */
-function commitMessage(s: Session): string {
+/** A commit message to start from: the task if it is short, else the first sentence of what the agent says it did. */
+export function suggestedMessage(s: Session): string {
   const claim = s.events.findLast((e) => e.type === "claim" && e.claim.accepted);
   const said = claim?.type === "claim" ? claim.claim.summary.trim() : "";
   const text = (s.task.trim().length > 72 && said) || s.task.trim();
-  const first = text.split(/(?<=[.!?])\s|\n/)[0].replace(/\.$/, "");
-  const subject = first.length <= 72 ? first : first.slice(0, 73).replace(/[\s,;:]+\S*$/, "");
-  return subject === text.replace(/\.$/, "") ? subject : `${subject}\n\n${text}`;
+  const first = text.split(/(?<=[.!?])\s+(?=[A-Z])|\n/)[0].replace(/\.$/, "");
+  return first.length <= 72 ? first : first.slice(0, 73).replace(/[\s,;:]+\S*$/, "");
 }
 
 const shown = (e: { type: string }) => ["reply", "tool", "claim", "guard"].includes(e.type);

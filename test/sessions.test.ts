@@ -58,7 +58,7 @@ const settled = (s: Session) => until(() => !["queued", "running"].includes(s.st
 test("a session works in its own worktree; accepting it adds one commit to your branch", async () => {
   const root = repo();
   writeFileSync(join(root, "mine.txt"), "not committed\n");
-  const { sessions } = open(root, { m: [edit("two", "TWO"), { calls: [{ name: "done", args: { summary: "Made line two loud. Nothing else changed." } }] }] });
+  const { sessions } = open(root, { m: [edit("two", "TWO"), { calls: [{ name: "done", args: { summary: "Made line two loud (e.g. as TWO). Nothing else changed." } }] }] });
   const s = sessions.start("The second line of a.txt is not loud enough for people who read it aloud. Shout it.", groq("m"));
   await settled(s);
   assert.equal(s.state, "needs you");
@@ -68,10 +68,20 @@ test("a session works in its own worktree; accepting it adds one commit to your 
   assert.equal(git(root, "status", "--porcelain"), "?? mine.txt"); // .tern/ is ignored
   await sessions.accept(s);
   assert.equal(readFileSync(join(root, "a.txt"), "utf8"), "one\nTWO\nthree\n");
-  assert.equal(git(root, "log", "--format=%s"), "Made line two loud\nstart");
+  assert.equal(git(root, "log", "--format=%s"), "Made line two loud (e.g. as TWO)\nstart");
   assert.equal(git(root, "branch", "--format=%(refname:short)"), "main");
   assert.ok(existsSync(join(root, "mine.txt")));
   assert.deepEqual([s.state, sessions.canResume(s)], ["done", false]);
+});
+
+test("a session that changes nothing after a reply says so", async () => {
+  const { sessions } = open(repo(), { m: [edit("two", "TWO"), done, done] });
+  const s = sessions.start("Shout two", groq("m"));
+  await settled(s);
+  assert.equal(s.note, undefined);
+  sessions.resume(s, "Shout three too.");
+  await settled(s);
+  assert.deepEqual([s.state, s.note], ["needs you", "It changed nothing after your reply."]);
 });
 
 test("a conflict leaves your branch as it was, and the session can still be discarded, with its changes saved", async () => {
@@ -159,12 +169,14 @@ test("the control center by keyboard: a pasted task, a risky command refused, ac
   input.write("x");
   await sees("Accept the changes, or reply to ask for more.");
   input.write("a");
+  await sees("accept as one commit: Shout two");
+  input.write(" again\r");
   await sees("Accepted: one new commit on your branch.");
   input.write("q");
   await over;
   assert.equal(m.requests[0].body.messages[1].content, "Shout two\nqax");
   assert.match(m.requests[1].body.messages.at(-1).content, /^error: not run: this command pushes to a remote/);
-  assert.equal(git(root, "log", "--format=%s"), "Shout two\nstart");
+  assert.equal(git(root, "log", "--format=%s"), "Shout two again\nstart");
   assert.ok(!existsSync(join(root, ".tern", "lock")));
   assert.ok(existsSync(join(dirname(process.env.TERN_CONFIG!), "sessions")));
 });
