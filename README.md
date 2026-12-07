@@ -86,6 +86,9 @@ One session runs at a time on a local model and on each Groq model, and up to th
 rest wait in a queue. A session that hits a long rate limit continues by itself when the limit clears, while
 Tern is open. `tern chat` opens a single conversation that works in the folder directly.
 
+`tern serve` runs the same sessions without a screen, as JSON lines on stdin and stdout, so another program
+can be the interface. The commands are listed at the top of [`src/serve.ts`](src/serve.ts).
+
 ### Logs
 
 Each run writes its log to `~/.tern/runs/<time>` (or `--log-dir`) in a training-ready format:

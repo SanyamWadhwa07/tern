@@ -36,7 +36,7 @@ export type View = {
 };
 
 const MARKS: Record<string, string> = { read: "·", edit: "+", bash: "$" };
-const failed = (result: string) => /^(?:error:|exit (?!0\b)|timed out)/.test(result);
+export const failed = (result: string) => /^(?:error:|exit (?!0\b)|timed out)/.test(result);
 
 function path(s: SessionView, cells: number, tick: number, t: Theme): string {
   const { c } = t;

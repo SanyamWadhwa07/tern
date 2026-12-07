@@ -10,6 +10,7 @@ import { stripVTControlCharacters as plain } from "node:util";
 import { replace } from "../src/edit/strategy.ts";
 import { Sessions, type Choice, type Session } from "../src/orchestrator/sessions.ts";
 import { repoRoot } from "../src/orchestrator/worktree.ts";
+import { serve } from "../src/serve.ts";
 import { controlCenter, lock } from "../src/tui/app.ts";
 import { scriptedModel, type Step } from "./fake.ts";
 
@@ -179,6 +180,38 @@ test("the control center by keyboard: a pasted task, a risky command refused, ac
   assert.equal(git(root, "log", "--format=%s"), "Shout two again\nstart");
   assert.ok(!existsSync(join(root, ".tern", "lock")));
   assert.ok(existsSync(join(dirname(process.env.TERN_CONFIG!), "sessions")));
+});
+
+test("tern serve: start, read the log, see the diff, accept, and a clear error", async () => {
+  const root = repo();
+  const m = scriptedModel([edit("two", "TWO"), done]);
+  const input = new PassThrough();
+  const got: any[] = [];
+  const output = new PassThrough().on("data", (d) => got.push(...String(d).trim().split("\n").map((l) => JSON.parse(l))));
+  const say = (c: object) => input.write(`${JSON.stringify(c)}\n`);
+  const over = serve({
+    root, version: "test", choice: groq("m"), config: {}, input, output,
+    pick: () => assert.fail("no model was given"),
+    run: { edit: replace, selfCheck: false },
+    connect: (c) => ({ llm: { ...c, fetch: m.fetch } }),
+  });
+  const last = (type: string) => got.findLast((x) => x.type === type);
+  say({ do: "start", task: "Shout two" });
+  await until(() => last("state")?.sessions[0]?.state === "needs you");
+  const s = last("state").sessions[0];
+  assert.deepEqual([s.path, s.suggested, s.model, s.added, s.removed], ["e", "Shout two", "m on Groq", 1, 1]);
+  assert.deepEqual(last("log").entries.map((e: any) => [e.kind, e.text]), [["edit", "a.txt"], ["done", "ok"]]);
+  say({ do: "diff", id: s.id });
+  await until(() => last("diff"));
+  assert.match(last("diff").text, /^\+TWO$/m);
+  say({ do: "accept", id: s.id, message: "Louder" });
+  say({ do: "pause", id: "nope" });
+  await until(() => last("state").sessions[0].state === "done" && last("error"));
+  assert.equal(last("error").text, "There is no session nope.");
+  assert.equal(git(root, "log", "--format=%s"), "Louder\nstart");
+  input.end();
+  await over;
+  assert.ok(!existsSync(join(root, ".tern", "lock")));
 });
 
 test("a folder that is not a repo, or has no commit yet, has no sessions", async () => {

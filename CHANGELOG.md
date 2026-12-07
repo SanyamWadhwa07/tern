@@ -16,6 +16,7 @@ All notable changes are documented here. The format follows
   other providers.
 - A session that hits a long rate limit waits and continues by itself while Tern is open. Quitting pauses
   every session, and they can continue the next time.
+- `tern serve`: the same sessions driven by JSON lines on stdin and stdout, for other programs.
 - Four colour themes. Sea glass is the default, and `c` switches.
 
 ### Changed

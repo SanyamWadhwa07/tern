@@ -33,7 +33,7 @@ export function lock(root: string): () => void {
   return () => rmSync(file, { force: true });
 }
 
-const modelName = (c: Choice) => `${c.model.split("/").at(-1)} on ${findProvider(c.provider ?? "")?.name.split(" (")[0] ?? new URL(c.baseUrl).host}`;
+export const modelName = (c: Choice) => `${c.model.split("/").at(-1)} on ${findProvider(c.provider ?? "")?.name.split(" (")[0] ?? new URL(c.baseUrl).host}`;
 
 export async function controlCenter(o: AppOptions): Promise<void> {
   const input = o.input ?? process.stdin;
